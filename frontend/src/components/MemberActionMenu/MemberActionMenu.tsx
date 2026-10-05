@@ -16,6 +16,17 @@ type MemberActionMenuProps = {
     onDelete: () => void;
 };
 
+const relativeRoles = [
+    ["отец", "Отец"],
+    ["мать", "Мать"],
+    ["брат", "Брат"],
+    ["сестра", "Сестра"],
+    ["сын", "Сын"],
+    ["дочь", "Дочь"],
+    ["жена", "Жена"],
+    ["муж", "Муж"],
+] as const;
+
 export default function MemberActionMenu({
     member,
     position,
@@ -41,14 +52,21 @@ export default function MemberActionMenu({
             {relativeMenuOpen && (
                 <div className={styles.actionMenuRoles} role="group" aria-label="Роль родственника">
                     <span className={styles.actionMenuSubmenuTitle}>Роль родственника</span>
-                    {([
-                        ["отец", "Отец"], ["мать", "Мать"], ["брат", "Брат"], ["сестра", "Сестра"],
-                        ["сын", "Сын"], ["дочь", "Дочь"], ["жена", "Жена"], ["муж", "Муж"],
-                    ] as const).map(([role, label]) => (
-                        <button key={role} className={styles.actionMenuRole} type="button" onClick={() => onOpenRelativeForm(role)}>
-                            {label}
-                        </button>
-                    ))}
+                    {relativeRoles
+                        .filter(([role]) =>
+                            role !== "жена" && role !== "муж" ||
+                            (member.gender === "male" ? role === "жена" : role === "муж"),
+                        )
+                        .map(([role, label]) => (
+                            <button
+                                key={role}
+                                className={`${styles.actionMenuRole} ${role === "жена" || role === "муж" ? styles.actionMenuSpouseRole : ""}`}
+                                type="button"
+                                onClick={() => onOpenRelativeForm(role)}
+                            >
+                                {label}
+                            </button>
+                        ))}
                 </div>
             )}
             <button className={styles.actionMenuItem} type="button" onClick={onInfo}>Информация</button>

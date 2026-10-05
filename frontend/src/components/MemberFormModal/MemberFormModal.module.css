@@ -102,6 +102,15 @@
   color: #be185d;
 }
 
+.genderBtn:disabled,
+.genderBtnMale:disabled,
+.genderBtnFemale:disabled,
+.genderBtnMaleActive:disabled,
+.genderBtnFemaleActive:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .radioRow {
   display: flex;
   gap: 14px;

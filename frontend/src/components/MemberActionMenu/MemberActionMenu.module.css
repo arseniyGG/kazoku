@@ -72,6 +72,10 @@
   font-size: 0.78rem;
 }
 
+.actionMenuSpouseRole {
+  grid-column: 1 / -1;
+}
+
 .actionMenuRole:hover {
   border-color: #6366f1;
   background: rgba(79, 70, 229, 0.25);

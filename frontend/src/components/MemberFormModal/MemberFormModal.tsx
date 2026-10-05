@@ -47,17 +47,29 @@ export default function MemberFormModal(props: MemberFormModalProps) {
     } = props;
     const [activeTab, setActiveTab] = useState<"create" | "list">("create");
     const [search, setSearch] = useState("");
+    const spouseGender =
+        relativeRole === "жена" ? "female" :
+        relativeRole === "муж" ? "male" :
+        null;
+    const eligibleMembers = useMemo(
+        () =>
+            members.filter(
+                (member) =>
+                    member.id !== relativeTargetId &&
+                    (!spouseGender || member.gender === spouseGender),
+            ),
+        [members, relativeTargetId, spouseGender],
+    );
     const availableMembers = useMemo(
         () =>
-            members
-                .filter((member) => member.id !== relativeTargetId)
+            eligibleMembers
                 .filter((member) =>
                     member.label.toLocaleLowerCase("ru").includes(search.trim().toLocaleLowerCase("ru")),
                 )
                 .sort((left, right) =>
                     left.label.localeCompare(right.label, "ru"),
                 ),
-        [members, relativeTargetId, search],
+        [eligibleMembers, search],
     );
     return (
         <div className={ui.overlay} onClick={onOverlayClick}>
@@ -120,7 +132,9 @@ export default function MemberFormModal(props: MemberFormModalProps) {
                                     </button>
                                 )) : (
                                     <p className={styles.memberPickerEmpty}>
-                                        {members.length <= 1
+                                        {spouseGender
+                                            ? "В дереве пока нет других людей подходящего пола."
+                                            : members.length <= 1
                                             ? "В дереве пока нет других людей."
                                             : "Ничего не найдено."}
                                     </p>
@@ -137,15 +151,15 @@ export default function MemberFormModal(props: MemberFormModalProps) {
                         </div>
                     ) : (
                     <form onSubmit={onSubmit}>
-                            <div className={ui.field}><label className={ui.label}>Фамилия</label><input type="text" required placeholder="Иванов" value={newSurname} onChange={(event) => onSurnameChange(event.target.value)} className={ui.input} /></div>
+                            <div className={ui.field}><label className={ui.label}>Фамилия (необязательно)</label><input type="text" placeholder="Иванов" value={newSurname} onChange={(event) => onSurnameChange(event.target.value)} className={ui.input} /></div>
                             <div className={ui.field}><label className={ui.label}>Имя</label><input type="text" required placeholder="Иван" value={newName} onChange={(event) => onNameChange(event.target.value)} className={ui.input} /></div>
-                            <div className={ui.field}><label className={ui.label}>Отчество</label><input type="text" required={!editingMemberId} placeholder="Иванович" value={newPatronymic} onChange={(event) => onPatronymicChange(event.target.value)} className={ui.input} /></div>
+                            <div className={ui.field}><label className={ui.label}>Отчество (необязательно)</label><input type="text" placeholder="Иванович" value={newPatronymic} onChange={(event) => onPatronymicChange(event.target.value)} className={ui.input} /></div>
                         {!editingMemberId && <>
                             <div className={ui.field}><label className={ui.label}>Биологический пол</label><div className={styles.genderGrid}>
-                                <button type="button" onClick={() => onGenderChange("male")} className={newGender === "male" ? styles.genderBtnMaleActive : styles.genderBtnMale}>Мужской</button>
-                                <button type="button" onClick={() => onGenderChange("female")} className={newGender === "female" ? styles.genderBtnFemaleActive : styles.genderBtnFemale}>Женский</button>
+                                <button type="button" disabled={spouseGender === "female"} onClick={() => onGenderChange("male")} className={newGender === "male" ? styles.genderBtnMaleActive : styles.genderBtnMale}>Мужской</button>
+                                <button type="button" disabled={spouseGender === "male"} onClick={() => onGenderChange("female")} className={newGender === "female" ? styles.genderBtnFemaleActive : styles.genderBtnFemale}>Женский</button>
                             </div></div>
-                            <div className={ui.field}><label className={ui.label}>Формат даты рождения</label><div className={styles.radioRow}>
+                            <div className={ui.field}><label className={ui.label}>Формат даты рождения (необязательно)</label><div className={styles.radioRow}>
                                 <label className={styles.radioLabel}><input type="radio" checked={dateType === "exact"} onChange={() => onDateTypeChange("exact")} /> Точная дата</label>
                                 <label className={styles.radioLabel}><input type="radio" checked={dateType === "year"} onChange={() => onDateTypeChange("year")} /> Только год</label>
                             </div>{dateType === "exact" ? <input type="date" value={exactDate} onChange={(event) => onExactDateChange(event.target.value)} className={ui.input} /> : <input type="text" placeholder="Пример: 1945" value={yearDate} onChange={(event) => onYearDateChange(event.target.value.replace(/\D/g, ""))} className={ui.input} />}</div>

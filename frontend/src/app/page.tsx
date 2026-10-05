@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
+    Plus,
     X,
 } from "lucide-react";
 import { API_BASE } from "../lib/api";
@@ -621,10 +622,11 @@ export default function Home() {
             const surname = newSurname.trim();
             const patronymic = newPatronymic.trim();
             if (
-                ![firstName, surname].every((part) => nameRegex.test(part))
+                !nameRegex.test(firstName)
+                || (surname !== "" && !nameRegex.test(surname))
                 || (patronymic !== "" && !nameRegex.test(patronymic))
             ) {
-                setValidationError("Имя, фамилия и отчество должны содержать только буквы и дефисы.");
+                setValidationError("Имя обязательно. Имя, фамилия и отчество могут содержать только буквы и дефисы.");
                 return;
             }
             const formData = new FormData();
@@ -654,8 +656,12 @@ export default function Home() {
                     const data = await res.json().catch(() => ({}));
                     setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
                 }
-            } catch {
-                setValidationError("Не удалось сохранить. Проверьте соединение.");
+            } catch (error) {
+                setValidationError(
+                    error instanceof Error
+                        ? error.message
+                        : "Не удалось сохранить. Проверьте соединение.",
+                );
             }
             return;
         }
@@ -664,9 +670,13 @@ export default function Home() {
         const firstName = newName.trim();
         const surname = newSurname.trim();
         const patronymic = newPatronymic.trim();
-        if (![firstName, surname, patronymic].every((part) => nameRegex.test(part))) {
+        if (
+            !nameRegex.test(firstName)
+            || (surname !== "" && !nameRegex.test(surname))
+            || (patronymic !== "" && !nameRegex.test(patronymic))
+        ) {
             setValidationError(
-                "Имя, фамилия и отчество должны содержать только буквы и дефисы.",
+                "Имя обязательно. Имя, фамилия и отчество могут содержать только буквы и дефисы.",
             );
             return;
         }
@@ -685,7 +695,7 @@ export default function Home() {
         }
 
         const formData = new FormData();
-        formData.append("label", `${surname} ${firstName} ${patronymic}`);
+        formData.append("label", [surname, firstName, patronymic].filter(Boolean).join(" "));
         formData.append("gender", newGender);
         if (finalBirthDate) formData.append("birth_date", finalBirthDate);
         if (biography) formData.append("biography", biography.trim());
@@ -711,8 +721,12 @@ export default function Home() {
                 const data = await res.json().catch(() => ({}));
                 setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
             }
-        } catch {
-            setValidationError("Не удалось сохранить. Проверьте соединение.");
+        } catch (error) {
+            setValidationError(
+                error instanceof Error
+                    ? error.message
+                    : "Не удалось сохранить. Проверьте соединение.",
+            );
         }
     };
 
@@ -844,6 +858,25 @@ export default function Home() {
                         setRelativeMenuOpen(false);
                     }}
                 />
+
+                {!loading && (
+                    <button
+                        className={styles.addMemberButton}
+                        type="button"
+                        aria-label="Добавить отдельного родственника"
+                        title="Добавить отдельного родственника"
+                        onClick={() => {
+                            resetForm();
+                            setRelativeRole(null);
+                            setRelativeTargetId("");
+                            setRelativeMenuOpen(false);
+                            setSelectedNodeData(null);
+                            setIsModalOpen(true);
+                        }}
+                    >
+                        <Plus size={26} aria-hidden="true" />
+                    </button>
+                )}
 
                 {exportError && (
                     <div className={styles.error} role="alert">
