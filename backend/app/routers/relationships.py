@@ -110,6 +110,26 @@ async def create_relationship(
             await db.commit()
         return {"status": "exists"}
 
+    if relationship_type == "parent-child":
+        parents_result = await db.execute(
+            select(RelationshipORM).where(
+                RelationshipORM.type == "parent-child",
+                RelationshipORM.child_id == child_id,
+            )
+        )
+        for parent_rel in parents_result.scalars().all():
+            existing_parent = await db.get(MemberORM, parent_rel.parent_id)
+            if existing_parent and existing_parent.gender == parent.gender:
+                detail = (
+                    "У человека уже указан отец"
+                    if parent.gender == "male"
+                    else "У человека уже указана мать"
+                )
+                raise HTTPException(
+                    status_code=400,
+                    detail=detail,
+                )
+
     rel = RelationshipORM(
         parent_id=parent_id,
         child_id=child_id,

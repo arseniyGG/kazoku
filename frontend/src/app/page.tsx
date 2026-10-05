@@ -916,6 +916,17 @@ export default function Home() {
             {selectedNodeData && (
                 <MemberActionMenu
                     member={selectedNodeData}
+                    existingParentGenders={edgesRaw
+                        .filter(
+                            (edge) =>
+                                edge.type === "parent-child" &&
+                                edge.target === selectedNodeData.id,
+                        )
+                        .map(
+                            (edge) =>
+                                members.find((member) => member.id === edge.source)?.gender,
+                        )
+                        .filter((gender): gender is MemberData["gender"] => gender !== undefined)}
                     position={actionMenuPosition}
                     relativeMenuOpen={relativeMenuOpen}
                     onToggleRelativeMenu={() => {

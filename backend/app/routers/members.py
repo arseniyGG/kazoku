@@ -76,7 +76,7 @@ async def update_member(
     if biography is not None:
         member.biography = biography.strip()[:500] if biography.strip() else None
     if label is not None:
-        member.label = label.strip()[:200]
+        member.name = validate_name(label)
 
     if remove_photo and member.photo_url:
         file_path = os.path.join(os.getcwd(), member.photo_url.lstrip("/"))

@@ -7,6 +7,7 @@ type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "с�
 
 type MemberActionMenuProps = {
     member: MemberData;
+    existingParentGenders: MemberData["gender"][];
     position: { x: number; y: number };
     relativeMenuOpen: boolean;
     onToggleRelativeMenu: () => void;
@@ -29,6 +30,7 @@ const relativeRoles = [
 
 export default function MemberActionMenu({
     member,
+    existingParentGenders,
     position,
     relativeMenuOpen,
     onToggleRelativeMenu,
@@ -37,6 +39,16 @@ export default function MemberActionMenu({
     onEdit,
     onDelete,
 }: MemberActionMenuProps) {
+    const visibleRoles = relativeRoles.filter(([role]) =>
+        (role !== "отец" || !existingParentGenders.includes("male")) &&
+        (role !== "мать" || !existingParentGenders.includes("female")) &&
+        (role !== "жена" && role !== "муж" ||
+            (member.gender === "male" ? role === "жена" : role === "муж")),
+    );
+    const availableParentRoleCount = visibleRoles.filter(
+        ([role]) => role === "отец" || role === "мать",
+    ).length;
+
     return (
         <div
             className={styles.actionMenu}
@@ -52,21 +64,22 @@ export default function MemberActionMenu({
             {relativeMenuOpen && (
                 <div className={styles.actionMenuRoles} role="group" aria-label="Роль родственника">
                     <span className={styles.actionMenuSubmenuTitle}>Роль родственника</span>
-                    {relativeRoles
-                        .filter(([role]) =>
-                            role !== "жена" && role !== "муж" ||
-                            (member.gender === "male" ? role === "жена" : role === "муж"),
-                        )
-                        .map(([role, label]) => (
+                    {visibleRoles.map(([role, label]) => (
                             <button
                                 key={role}
-                                className={`${styles.actionMenuRole} ${role === "жена" || role === "муж" ? styles.actionMenuSpouseRole : ""}`}
+                                className={`${styles.actionMenuRole} ${
+                                    role === "жена" || role === "муж"
+                                        ? styles.actionMenuSpouseRole
+                                        : (role === "отец" || role === "мать") && availableParentRoleCount === 1
+                                            ? styles.actionMenuSingleParentRole
+                                            : ""
+                                }`}
                                 type="button"
                                 onClick={() => onOpenRelativeForm(role)}
                             >
                                 {label}
                             </button>
-                        ))}
+                    ))}
                 </div>
             )}
             <button className={styles.actionMenuItem} type="button" onClick={onInfo}>Информация</button>
