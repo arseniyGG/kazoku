@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertCircle, X } from "lucide-react";
+import { X } from "lucide-react";
 import { MemberData } from "../../lib/family-layout";
 import styles from "./MemberFormModal.module.css";
 import ui from "../shared/Modal.module.css";
@@ -12,7 +12,6 @@ type MemberFormModalProps = {
     relativeTargetId: string;
     members: MemberData[];
     selectedExistingMemberId: string;
-    validationError: string;
     newSurname: string;
     newName: string;
     newPatronymic: string;
@@ -39,7 +38,7 @@ type MemberFormModalProps = {
 
 export default function MemberFormModal(props: MemberFormModalProps) {
     const {
-        editingMemberId, relativeRole, validationError, newSurname, newName, newPatronymic,
+        editingMemberId, relativeRole, newSurname, newName, newPatronymic,
         relativeTargetId, members, selectedExistingMemberId, newGender, dateType, exactDate, yearDate, biography,
         onSubmit, onSelectExistingMember, onExistingMemberChange, onClose,
         onSurnameChange, onNameChange, onPatronymicChange, onGenderChange, onDateTypeChange,
@@ -79,7 +78,6 @@ export default function MemberFormModal(props: MemberFormModalProps) {
                     <button className={ui.closeBtn} onClick={onClose}><X size={18} /></button>
                 </div>
                 <div className={ui.modalBody}>
-                    {validationError && <div className={ui.error}><AlertCircle size={16} style={{ flexShrink: 0 }} /><span>{validationError}</span></div>}
                     {!editingMemberId && relativeRole && (
                         <div className={styles.tabs} role="tablist" aria-label="Способ добавления родственника">
                             <button

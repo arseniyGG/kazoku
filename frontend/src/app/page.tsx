@@ -38,12 +38,10 @@ export default function Home() {
     const [authMode, setAuthMode] = useState<"login" | "register">("login");
     const [authEmail, setAuthEmail] = useState("");
     const [authPassword, setAuthPassword] = useState("");
-    const [authError, setAuthError] = useState("");
     const [authBusy, setAuthBusy] = useState(false);
     const [authUserEmail, setAuthUserEmail] = useState("");
     const [inviteOpen, setInviteOpen] = useState(false);
     const [inviteEmail, setInviteEmail] = useState("");
-    const [inviteError, setInviteError] = useState("");
     const [inviteStatus, setInviteStatus] = useState("");
     const [collaborators, setCollaborators] = useState<Array<{ id: number; email: string; role: "owner" | "editor" }>>([]);
     const [treeOptions, setTreeOptions] = useState<Array<{
@@ -53,7 +51,6 @@ export default function Home() {
         is_selected?: boolean;
     }>>([]);
     const [activeTreeOwnerId, setActiveTreeOwnerId] = useState<number | null>(null);
-    const [exportError, setExportError] = useState("");
     const [members, setMembers] = useState<MemberData[]>([]);
     const [edgesRaw, setEdgesRaw] = useState<RawEdge[]>([]);
     const [viewMenuOpen, setViewMenuOpen] = useState(false);
@@ -87,13 +84,41 @@ export default function Home() {
     const [yearDate, setYearDate] = useState("");
     const [biography, setBiography] = useState("");
     const [photoFile, setPhotoFile] = useState<File | null>(null);
-    const [validationError, setValidationError] = useState("");
-
+    const [errorToast, setErrorToast] = useState<{
+        id: number;
+        message: string;
+        leaving: boolean;
+    } | null>(null);
+    const errorToastId = useRef(0);
 
     const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
     const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(
         null,
     );
+
+    const showError = useCallback((message: string) => {
+        errorToastId.current += 1;
+        setErrorToast({ id: errorToastId.current, message, leaving: false });
+    }, []);
+    const clearErrors = useCallback(() => setErrorToast(null), []);
+
+    const activeErrorToastId = errorToast?.id ?? null;
+    useEffect(() => {
+        if (activeErrorToastId === null) return;
+        const toastId = activeErrorToastId;
+        const exitTimer = window.setTimeout(() => {
+            setErrorToast((current) =>
+                current?.id === toastId ? { ...current, leaving: true } : current,
+            );
+        }, 4600);
+        const dismissTimer = window.setTimeout(() => {
+            setErrorToast((current) => current?.id === toastId ? null : current);
+        }, 5000);
+        return () => {
+            window.clearTimeout(exitTimer);
+            window.clearTimeout(dismissTimer);
+        };
+    }, [activeErrorToastId]);
 
     const loadTreeOptions = useCallback(async (): Promise<Array<{
         id: number;
@@ -101,25 +126,32 @@ export default function Home() {
         is_owner: boolean;
         is_selected?: boolean;
     }>> => {
-        const response = await fetch(`${API_BASE}/api/collaboration/trees`, {
-            credentials: "include",
-        });
-        if (!response.ok) return [];
-        const options: Array<{
-            id: number;
-            email: string;
-            is_owner: boolean;
-            is_selected?: boolean;
-        }> = await response.json();
-        setTreeOptions(options);
-        setActiveTreeOwnerId(
-            options.find((item) => item.is_selected)?.id
-            ?? options.find((item) => item.is_owner)?.id
-            ?? options[0]?.id
-            ?? null,
-        );
-        return options;
-    }, []);
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration/trees`, {
+                credentials: "include",
+            });
+            if (!response.ok) {
+                throw new Error("Не удалось загрузить список деревьев.");
+            }
+            const options: Array<{
+                id: number;
+                email: string;
+                is_owner: boolean;
+                is_selected?: boolean;
+            }> = await response.json();
+            setTreeOptions(options);
+            setActiveTreeOwnerId(
+                options.find((item) => item.is_selected)?.id
+                ?? options.find((item) => item.is_owner)?.id
+                ?? options[0]?.id
+                ?? null,
+            );
+            return options;
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось загрузить список деревьев.");
+            return [];
+        }
+    }, [showError]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -144,7 +176,7 @@ export default function Home() {
                 void loadTreeOptions();
             } catch (error) {
                 setAuthToken(null);
-                setAuthError(
+                showError(
                     error instanceof DOMException && error.name === "AbortError"
                         ? "Сервер не ответил вовремя. Проверьте, что backend запущен."
                         : "Не удалось подключиться к серверу. Проверьте подключение и попробуйте снова.",
@@ -160,7 +192,7 @@ export default function Home() {
             window.clearTimeout(timeoutId);
             controller.abort();
         };
-    }, [loadTreeOptions]);
+    }, [loadTreeOptions, showError]);
 
     useEffect(() => {
         const savedTheme = window.localStorage.getItem("kazoku-theme");
@@ -224,21 +256,29 @@ export default function Home() {
             console.error("Ошибка сети при загрузке графа:", err);
             setMembers([]);
             setEdgesRaw([]);
+            showError("Не удалось загрузить семейное дерево. Проверьте подключение.");
         } finally {
             setLoading(false);
         }
-    }, [authToken, loadTreeOptions]);
+    }, [authToken, loadTreeOptions, showError]);
 
     const switchTree = async (ownerId: number) => {
-        const response = await fetch(`${API_BASE}/api/collaboration/trees/${ownerId}/select`, {
-            method: "POST",
-            credentials: "include",
-        });
-        if (!response.ok) return;
-        setActiveTreeOwnerId(ownerId);
-        setSelectedNodeData(null);
-        setInfoMember(null);
-        await fetchAndRender();
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration/trees/${ownerId}/select`, {
+                method: "POST",
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось переключить дерево.");
+            }
+            setActiveTreeOwnerId(ownerId);
+            setSelectedNodeData(null);
+            setInfoMember(null);
+            await fetchAndRender();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось переключить дерево.");
+        }
     };
 
     useEffect(() => {
@@ -256,7 +296,7 @@ export default function Home() {
     const handleAuthSubmit = async (event: React.FormEvent) => {
         event.preventDefault();
         setAuthBusy(true);
-        setAuthError("");
+        clearErrors();
         try {
             const response = await fetch(`${API_BASE}/api/auth/${authMode}`, {
                 method: "POST",
@@ -270,13 +310,15 @@ export default function Home() {
             setAuthUserEmail(data.user.email);
             setAuthPassword("");
         } catch (error) {
-            setAuthError(error instanceof Error ? error.message : "Ошибка авторизации");
+            showError(error instanceof Error ? error.message : "Ошибка авторизации");
         } finally {
             setAuthBusy(false);
         }
     };
 
     const logout = () => {
+        clearErrors();
+        setInviteStatus("");
         fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" })
             .finally(() => {
                 setAuthToken(null);
@@ -300,7 +342,7 @@ export default function Home() {
     };
 
     const exportGedcom = async () => {
-        setExportError("");
+        clearErrors();
         try {
             const response = await fetch(`${API_BASE}/api/export/gedcom`, {
                 credentials: "include",
@@ -320,26 +362,36 @@ export default function Home() {
             link.remove();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
         } catch (error) {
-            setExportError(error instanceof Error ? error.message : "Не удалось экспортировать дерево");
+            showError(error instanceof Error ? error.message : "Не удалось экспортировать дерево");
         }
     };
 
     const importGedcom = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
-        const formData = new FormData();
-        formData.append("file", file);
-        const response = await fetch(`${API_BASE}/api/import/gedcom`, {
-            method: "POST",
-            credentials: "include",
-            body: formData,
-        });
-        if (response.ok) await fetchAndRender();
-        event.target.value = "";
+        clearErrors();
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+            const response = await fetch(`${API_BASE}/api/import/gedcom`, {
+                method: "POST",
+                credentials: "include",
+                body: formData,
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось импортировать GEDCOM-файл.");
+            }
+            await fetchAndRender();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось импортировать GEDCOM-файл.");
+        } finally {
+            event.target.value = "";
+        }
     };
 
     const clearTree = async () => {
-        setExportError("");
+        clearErrors();
         try {
             const response = await fetch(`${API_BASE}/api/tree`, {
                 method: "DELETE",
@@ -355,69 +407,85 @@ export default function Home() {
             setClearTreeConfirmOpen(false);
             await fetchAndRender();
         } catch (error) {
-            setExportError(error instanceof Error ? error.message : "Не удалось очистить дерево");
+            showError(error instanceof Error ? error.message : "Не удалось очистить дерево");
         }
     };
 
     const inviteCollaborator = async (event: React.FormEvent) => {
         event.preventDefault();
-        setInviteError("");
+        clearErrors();
         setInviteStatus("");
-        const response = await fetch(`${API_BASE}/api/collaboration/invite`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            credentials: "include",
-            body: JSON.stringify({ email: inviteEmail }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            setInviteError(data.detail || "Не удалось добавить участника");
-            return;
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration/invite`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                credentials: "include",
+                body: JSON.stringify({ email: inviteEmail }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data.detail || "Не удалось добавить участника");
+            }
+            setInviteStatus("Пользователь получил доступ к вашему дереву.");
+            setInviteEmail("");
+            void loadCollaborators();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось добавить участника");
         }
-        setInviteStatus("Пользователь получил доступ к вашему дереву.");
-        setInviteEmail("");
-        void loadCollaborators();
     };
 
     const loadCollaborators = async () => {
-        const response = await fetch(`${API_BASE}/api/collaboration/members`, {
-            credentials: "include",
-        });
-        if (response.ok) setCollaborators(await response.json());
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration/members`, {
+                credentials: "include",
+            });
+            if (!response.ok) {
+                throw new Error("Не удалось загрузить список участников.");
+            }
+            setCollaborators(await response.json());
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось загрузить список участников.");
+        }
     };
 
     const removeCollaborator = async (memberId: number) => {
-        const response = await fetch(`${API_BASE}/api/collaboration/${memberId}`, {
-            method: "DELETE",
-            credentials: "include",
-        });
-        if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            setInviteError(data.detail || "Не удалось отключить доступ");
-            return;
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration/${memberId}`, {
+                method: "DELETE",
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось отключить доступ");
+            }
+            setInviteStatus("Доступ отключён.");
+            void loadCollaborators();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось отключить доступ");
         }
-        setInviteStatus("Доступ отключён.");
-        void loadCollaborators();
     };
 
     const disableCollaboration = async () => {
         if (!window.confirm("Отключить совместную работу и удалить всех редакторов?")) return;
-        const response = await fetch(`${API_BASE}/api/collaboration`, {
-            method: "DELETE",
-            credentials: "include",
-        });
-        if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            setInviteError(data.detail || "Не удалось отключить совместную работу");
-            return;
+        try {
+            const response = await fetch(`${API_BASE}/api/collaboration`, {
+                method: "DELETE",
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось отключить совместную работу");
+            }
+            setInviteStatus("Совместная работа отключена. Все редакторы удалены.");
+            const options = await loadTreeOptions();
+            const ownTree = options.find((tree) => tree.is_owner);
+            if (ownTree) await switchTree(ownTree.id);
+            void loadCollaborators();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось отключить совместную работу");
         }
-        setInviteStatus("Совместная работа отключена. Все редакторы удалены.");
-        const options = await loadTreeOptions();
-        const ownTree = options.find((tree) => tree.is_owner);
-        if (ownTree) await switchTree(ownTree.id);
-        void loadCollaborators();
     };
 
     const handleEditMember = (nodeData: MemberData) => {
@@ -429,7 +497,7 @@ export default function Home() {
         setBiography(nodeData.biography ?? "");
         setExistingPhotoUrl(nodeData.photo_url ?? null);
         setPhotoFile(null);
-        setValidationError("");
+        clearErrors();
         setSelectedNodeData(null);
         setIsModalOpen(true);
     };
@@ -573,12 +641,13 @@ export default function Home() {
                         : "Не удалось создать связь с выбранным человеком.",
                 );
             }
+
         }));
     };
 
     const handleSelectExistingMember = async (memberId: string) => {
         if (!relativeRole || !relativeTargetId) return;
-        setValidationError("");
+        clearErrors();
         try {
             await createRelativeLinks(memberId, relativeRole, relativeTargetId);
             setIsModalOpen(false);
@@ -588,7 +657,7 @@ export default function Home() {
             resetForm();
             void fetchAndRender();
         } catch (error) {
-            setValidationError(
+            showError(
                 error instanceof Error
                     ? error.message
                     : "Не удалось связать выбранного человека с родственником.",
@@ -602,19 +671,21 @@ export default function Home() {
                 method: "DELETE",
                 credentials: "include",
             });
-            if (res.ok) {
-                setDeleteTarget(null);
-                setSelectedNodeData(null);
-                fetchAndRender();
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось удалить родственника.");
             }
-        } catch (err) {
-            console.error("Ошибка при удалении:", err);
+            setDeleteTarget(null);
+            setSelectedNodeData(null);
+            await fetchAndRender();
+        } catch (error) {
+            showError(error instanceof Error ? error.message : "Не удалось удалить родственника.");
         }
     };
 
     const handleCreateMember = async (e: React.FormEvent) => {
         e.preventDefault();
-        setValidationError("");
+        clearErrors();
 
         if (editingMemberId !== null) {
             const nameRegex = /^[A-Za-z\u0410-\u042F\u0430-\u044F\u0401\u0451-]+$/;
@@ -626,7 +697,7 @@ export default function Home() {
                 || (surname !== "" && !nameRegex.test(surname))
                 || (patronymic !== "" && !nameRegex.test(patronymic))
             ) {
-                setValidationError("Имя обязательно. Имя, фамилия и отчество могут содержать только буквы и дефисы.");
+                showError("Имя обязательно. Имя, фамилия и отчество могут содержать только буквы и дефисы.");
                 return;
             }
             const formData = new FormData();
@@ -654,10 +725,10 @@ export default function Home() {
                     fetchAndRender();
                 } else {
                     const data = await res.json().catch(() => ({}));
-                    setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
+                    showError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
                 }
             } catch (error) {
-                setValidationError(
+                showError(
                     error instanceof Error
                         ? error.message
                         : "Не удалось сохранить. Проверьте соединение.",
@@ -675,14 +746,14 @@ export default function Home() {
             || (surname !== "" && !nameRegex.test(surname))
             || (patronymic !== "" && !nameRegex.test(patronymic))
         ) {
-            setValidationError(
+            showError(
                 "Имя обязательно. Имя, фамилия и отчество могут содержать только буквы и дефисы.",
             );
             return;
         }
 
         if (dateType === "year" && yearDate && !/^\d{4}$/.test(yearDate)) {
-            setValidationError("Год рождения должен состоять строго из 4 цифр!");
+            showError("Год рождения должен состоять строго из 4 цифр!");
             return;
         }
 
@@ -719,10 +790,10 @@ export default function Home() {
                 fetchAndRender();
             } else {
                 const data = await res.json().catch(() => ({}));
-                setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
+                showError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
             }
         } catch (error) {
-            setValidationError(
+            showError(
                 error instanceof Error
                     ? error.message
                     : "Не удалось сохранить. Проверьте соединение.",
@@ -738,7 +809,7 @@ export default function Home() {
         setYearDate("");
         setBiography("");
         setPhotoFile(null);
-        setValidationError("");
+        clearErrors();
         setEditingMemberId(null);
         setExistingPhotoUrl(null);
         setSelectedExistingMemberId("");
@@ -752,6 +823,14 @@ export default function Home() {
     if (!authToken) {
         return (
             <main className={`${styles.authPage} ${isDarkTheme ? styles.darkTheme : styles.lightTheme}`}>
+                {errorToast && (
+                    <ErrorToast
+                        key={errorToast.id}
+                        message={errorToast.message}
+                        leaving={errorToast.leaving}
+                        onDismiss={clearErrors}
+                    />
+                )}
                 <section className={styles.authCard}>
                     <div className={styles.authBrand}>
                         <span className={styles.logoText}>家族</span>
@@ -760,7 +839,6 @@ export default function Home() {
                         <h1>{authMode === "login" ? "С возвращением" : "Создать аккаунт"}</h1>
                         <p>{authMode === "login" ? "Войдите, чтобы открыть своё дерево" : "Сохраните семейное дерево в своём аккаунте"}</p>
                     </div>
-                    {authError && <div className={styles.error}>{authError}</div>}
                     <form className={styles.authForm} onSubmit={handleAuthSubmit}>
                         <label className={styles.field}>
                             <span className={styles.label}>Email</span>
@@ -796,7 +874,7 @@ export default function Home() {
                         type="button"
                         onClick={() => {
                             setAuthMode(authMode === "login" ? "register" : "login");
-                            setAuthError("");
+                            clearErrors();
                         }}
                     >
                         {authMode === "login" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
@@ -824,7 +902,7 @@ export default function Home() {
                 onExportGedcom={exportGedcom}
                 onImportGedcom={importGedcom}
                 onClearTree={() => setClearTreeConfirmOpen(true)}
-                onOpenCollaboration={() => { setInviteOpen(true); setInviteError(""); setInviteStatus(""); void loadCollaborators(); }}
+                onOpenCollaboration={() => { setInviteOpen(true); clearErrors(); setInviteStatus(""); void loadCollaborators(); }}
                 onToggleViewMenu={() => setViewMenuOpen((current) => !current)}
                 onToggleTheme={() => setIsDarkTheme((current) => !current)}
                 onLogout={logout}
@@ -835,6 +913,14 @@ export default function Home() {
                 onSpouseLineWidthChange={setSpouseLineWidth}
                 onParentLineWidthChange={setParentLineWidth}
             />
+            {errorToast && (
+                <ErrorToast
+                    key={errorToast.id}
+                    message={errorToast.message}
+                    leaving={errorToast.leaving}
+                    onDismiss={clearErrors}
+                />
+            )}
             <div className={styles.canvasWrap}>
                 <FamilyGraph
                     members={members}
@@ -876,12 +962,6 @@ export default function Home() {
                     >
                         <Plus size={26} aria-hidden="true" />
                     </button>
-                )}
-
-                {exportError && (
-                    <div className={styles.error} role="alert">
-                        {exportError}
-                    </div>
                 )}
 
                 {loading && (
@@ -961,7 +1041,6 @@ export default function Home() {
                     relativeTargetId={relativeTargetId}
                     members={members}
                     selectedExistingMemberId={selectedExistingMemberId}
-                    validationError={validationError}
                     newSurname={newSurname}
                     newName={newName}
                     newPatronymic={newPatronymic}
@@ -1037,7 +1116,6 @@ export default function Home() {
                             </button>
                         </div>
                         <div className={ui.deleteBody}>
-                            {exportError && <div className={styles.error} role="alert">{exportError}</div>}
                             <p>Удалить всех родственников и все связи из текущего дерева?</p>
                             <p className={ui.deleteWarning}>Это действие нельзя отменить.</p>
                             <div className={ui.deleteActions}>
@@ -1057,7 +1135,6 @@ export default function Home() {
                 <CollaborationModal
                     collaborators={collaborators}
                     inviteEmail={inviteEmail}
-                    inviteError={inviteError}
                     inviteStatus={inviteStatus}
                     isOwner={Boolean(treeOptions.find((tree) => tree.id === activeTreeOwnerId)?.is_owner)}
                     onClose={() => setInviteOpen(false)}
@@ -1068,6 +1145,34 @@ export default function Home() {
                     onDisable={() => void disableCollaboration()}
                 />
             )}
+        </div>
+    );
+}
+
+function ErrorToast({
+    message,
+    leaving,
+    onDismiss,
+}: {
+    message: string;
+    leaving: boolean;
+    onDismiss: () => void;
+}) {
+    return (
+        <div
+            className={`${styles.errorToast} ${leaving ? styles.errorToastLeaving : ""}`}
+            role="alert"
+            aria-live="assertive"
+        >
+            <span>{message}</span>
+            <button
+                className={styles.errorToastClose}
+                type="button"
+                aria-label="Закрыть уведомление"
+                onClick={onDismiss}
+            >
+                <X size={16} />
+            </button>
         </div>
     );
 }
