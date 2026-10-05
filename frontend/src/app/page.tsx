@@ -1,0 +1,1029 @@
+﻿"use client";
+
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import {
+    X,
+} from "lucide-react";
+import { API_BASE } from "../lib/api";
+import styles from "./page.module.css";
+import FamilyGraph from "../components/FamilyGraph/FamilyGraph";
+import AppHeader from "../components/AppHeader/AppHeader";
+import MemberActionMenu from "../components/MemberActionMenu/MemberActionMenu";
+import MemberInfoModal from "../components/MemberInfoModal/MemberInfoModal";
+import MemberFormModal from "../components/MemberFormModal/MemberFormModal";
+import CollaborationModal from "../components/CollaborationModal/CollaborationModal";
+import ui from "../components/shared/Modal.module.css";
+
+import {
+    MemberData,
+    RawEdge,
+    RawNode,
+} from "../lib/family-layout";
+import {
+    DEFAULT_LINE_SETTINGS,
+    LineSettings,
+    readLineSettings,
+    saveLineSettings,
+} from "../lib/line-settings";
+
+type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "сын" | "дочь" | "жена" | "муж";
+
+export default function Home() {
+
+    const [loading, setLoading] = useState(true);
+    const [isDarkTheme, setIsDarkTheme] = useState(true);
+    const [authReady, setAuthReady] = useState(false);
+    const [authToken, setAuthToken] = useState<string | null>(null);
+    const [authMode, setAuthMode] = useState<"login" | "register">("login");
+    const [authEmail, setAuthEmail] = useState("");
+    const [authPassword, setAuthPassword] = useState("");
+    const [authError, setAuthError] = useState("");
+    const [authBusy, setAuthBusy] = useState(false);
+    const [authUserEmail, setAuthUserEmail] = useState("");
+    const [inviteOpen, setInviteOpen] = useState(false);
+    const [inviteEmail, setInviteEmail] = useState("");
+    const [inviteError, setInviteError] = useState("");
+    const [inviteStatus, setInviteStatus] = useState("");
+    const [collaborators, setCollaborators] = useState<Array<{ id: number; email: string; role: "owner" | "editor" }>>([]);
+    const [treeOptions, setTreeOptions] = useState<Array<{
+        id: number;
+        email: string;
+        is_owner: boolean;
+        is_selected?: boolean;
+    }>>([]);
+    const [activeTreeOwnerId, setActiveTreeOwnerId] = useState<number | null>(null);
+    const [exportError, setExportError] = useState("");
+    const [members, setMembers] = useState<MemberData[]>([]);
+    const [edgesRaw, setEdgesRaw] = useState<RawEdge[]>([]);
+    const [viewMenuOpen, setViewMenuOpen] = useState(false);
+    const [spouseLineColor, setSpouseLineColor] = useState(() => readLineSettings().spouseLineColor ?? DEFAULT_LINE_SETTINGS.spouseLineColor);
+    const [parentLineColor, setParentLineColor] = useState(() => readLineSettings().parentLineColor ?? DEFAULT_LINE_SETTINGS.parentLineColor);
+    const [spouseLineStyle, setSpouseLineStyle] = useState<LineSettings["spouseLineStyle"]>(() => readLineSettings().spouseLineStyle ?? DEFAULT_LINE_SETTINGS.spouseLineStyle);
+    const [parentLineStyle, setParentLineStyle] = useState<LineSettings["parentLineStyle"]>(() => readLineSettings().parentLineStyle ?? DEFAULT_LINE_SETTINGS.parentLineStyle);
+    const [spouseLineWidth, setSpouseLineWidth] = useState(() => readLineSettings().spouseLineWidth ?? DEFAULT_LINE_SETTINGS.spouseLineWidth);
+    const [parentLineWidth, setParentLineWidth] = useState(() => readLineSettings().parentLineWidth ?? DEFAULT_LINE_SETTINGS.parentLineWidth);
+    const themeHydratedRef = useRef(false);
+
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [selectedNodeData, setSelectedNodeData] = useState<MemberData | null>(
+        null,
+    );
+    const [actionMenuPosition, setActionMenuPosition] = useState({ x: 0, y: 0 });
+    const [infoMember, setInfoMember] = useState<MemberData | null>(null);
+    const [relativeRole, setRelativeRole] = useState<RelativeRole | null>(null);
+    const [relativeTargetId, setRelativeTargetId] = useState("");
+    const [selectedExistingMemberId, setSelectedExistingMemberId] = useState("");
+    const [relativeMenuOpen, setRelativeMenuOpen] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<MemberData | null>(null);
+    const [clearTreeConfirmOpen, setClearTreeConfirmOpen] = useState(false);
+
+    const [newName, setNewName] = useState("");
+    const [newSurname, setNewSurname] = useState("");
+    const [newPatronymic, setNewPatronymic] = useState("");
+    const [newGender, setNewGender] = useState<"male" | "female">("male");
+    const [dateType, setDateType] = useState<"exact" | "year">("exact");
+    const [exactDate, setExactDate] = useState("");
+    const [yearDate, setYearDate] = useState("");
+    const [biography, setBiography] = useState("");
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [validationError, setValidationError] = useState("");
+
+
+    const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+    const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(
+        null,
+    );
+
+    const loadTreeOptions = useCallback(async (): Promise<Array<{
+        id: number;
+        email: string;
+        is_owner: boolean;
+        is_selected?: boolean;
+    }>> => {
+        const response = await fetch(`${API_BASE}/api/collaboration/trees`, {
+            credentials: "include",
+        });
+        if (!response.ok) return [];
+        const options: Array<{
+            id: number;
+            email: string;
+            is_owner: boolean;
+            is_selected?: boolean;
+        }> = await response.json();
+        setTreeOptions(options);
+        setActiveTreeOwnerId(
+            options.find((item) => item.is_selected)?.id
+            ?? options.find((item) => item.is_owner)?.id
+            ?? options[0]?.id
+            ?? null,
+        );
+        return options;
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 10_000);
+
+        const checkSession = async () => {
+            try {
+                const response = await fetch(`${API_BASE}/api/auth/me`, {
+                    credentials: "include",
+                    signal: controller.signal,
+                });
+                if (response.status === 401) {
+                    setAuthToken(null);
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(`Ошибка проверки сессии: ${response.status}`);
+                }
+                const user = await response.json();
+                setAuthToken("authenticated");
+                setAuthUserEmail(user.email);
+                void loadTreeOptions();
+            } catch (error) {
+                setAuthToken(null);
+                setAuthError(
+                    error instanceof DOMException && error.name === "AbortError"
+                        ? "Сервер не ответил вовремя. Проверьте, что backend запущен."
+                        : "Не удалось подключиться к серверу. Проверьте подключение и попробуйте снова.",
+                );
+            } finally {
+                window.clearTimeout(timeoutId);
+                setAuthReady(true);
+            }
+        };
+
+        void checkSession();
+        return () => {
+            window.clearTimeout(timeoutId);
+            controller.abort();
+        };
+    }, [loadTreeOptions]);
+
+    useEffect(() => {
+        const savedTheme = window.localStorage.getItem("kazoku-theme");
+        const timer = window.setTimeout(() => {
+            themeHydratedRef.current = true;
+            setIsDarkTheme(savedTheme !== "light");
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, []);
+
+    useEffect(() => {
+        if (!themeHydratedRef.current) return;
+        window.localStorage.setItem("kazoku-theme", isDarkTheme ? "dark" : "light");
+    }, [isDarkTheme]);
+
+    useEffect(() => {
+        saveLineSettings({
+            spouseLineColor,
+            parentLineColor,
+            spouseLineStyle,
+            parentLineStyle,
+            spouseLineWidth,
+            parentLineWidth,
+        });
+    }, [spouseLineColor, parentLineColor, spouseLineStyle, parentLineStyle, spouseLineWidth, parentLineWidth]);
+
+
+    // ----- Загрузка -----
+    const fetchAndRender = useCallback(async () => {
+        if (!authToken) {
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
+        try {
+            const res = await fetch(`${API_BASE}/api/tree`, {
+                credentials: "include",
+            });
+            if (res.status === 401) {
+                setAuthToken(null);
+                setAuthUserEmail("");
+                setMembers([]);
+                setEdgesRaw([]);
+                setTreeOptions([]);
+                setActiveTreeOwnerId(null);
+                return;
+            }
+            if (!res.ok) throw new Error("Ошибка сети");
+            const data: { nodes: RawNode[]; edges: RawEdge[] } =
+                await res.json();
+
+            void loadTreeOptions();
+            setMembers(
+                data.nodes.map((n) => ({
+                    id: n.id,
+                    ...n.data,
+                })),
+            );
+            setEdgesRaw(data.edges);
+        } catch (err) {
+            console.error("Ошибка сети при загрузке графа:", err);
+            setMembers([]);
+            setEdgesRaw([]);
+        } finally {
+            setLoading(false);
+        }
+    }, [authToken, loadTreeOptions]);
+
+    const switchTree = async (ownerId: number) => {
+        const response = await fetch(`${API_BASE}/api/collaboration/trees/${ownerId}/select`, {
+            method: "POST",
+            credentials: "include",
+        });
+        if (!response.ok) return;
+        setActiveTreeOwnerId(ownerId);
+        setSelectedNodeData(null);
+        setInfoMember(null);
+        await fetchAndRender();
+    };
+
+    useEffect(() => {
+        if (!authReady || !authToken) return;
+        const timer = window.setTimeout(() => void fetchAndRender(), 0);
+        return () => window.clearTimeout(timer);
+    }, [authReady, authToken, fetchAndRender]);
+
+    useEffect(() => {
+        const handler = () => fetchAndRender();
+        window.addEventListener("tree:refresh", handler);
+        return () => window.removeEventListener("tree:refresh", handler);
+    }, [fetchAndRender]);
+
+    const handleAuthSubmit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setAuthBusy(true);
+        setAuthError("");
+        try {
+            const response = await fetch(`${API_BASE}/api/auth/${authMode}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ email: authEmail, password: authPassword }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.detail || "Не удалось выполнить вход");
+            setAuthToken("authenticated");
+            setAuthUserEmail(data.user.email);
+            setAuthPassword("");
+        } catch (error) {
+            setAuthError(error instanceof Error ? error.message : "Ошибка авторизации");
+        } finally {
+            setAuthBusy(false);
+        }
+    };
+
+    const logout = () => {
+        fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" })
+            .finally(() => {
+                setAuthToken(null);
+                setAuthUserEmail("");
+                setMembers([]);
+                setEdgesRaw([]);
+                setTreeOptions([]);
+                setActiveTreeOwnerId(null);
+            });
+    };
+
+    const closeTransientUi = () => {
+        setSelectedNodeData(null);
+        setRelativeMenuOpen(false);
+        setViewMenuOpen(false);
+        setInfoMember(null);
+        setIsModalOpen(false);
+        setInviteOpen(false);
+        setDeleteTarget(null);
+        setClearTreeConfirmOpen(false);
+    };
+
+    const exportGedcom = async () => {
+        setExportError("");
+        try {
+            const response = await fetch(`${API_BASE}/api/export/gedcom`, {
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось экспортировать дерево");
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "kazoku.ged";
+            link.style.display = "none";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            setExportError(error instanceof Error ? error.message : "Не удалось экспортировать дерево");
+        }
+    };
+
+    const importGedcom = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append("file", file);
+        const response = await fetch(`${API_BASE}/api/import/gedcom`, {
+            method: "POST",
+            credentials: "include",
+            body: formData,
+        });
+        if (response.ok) await fetchAndRender();
+        event.target.value = "";
+    };
+
+    const clearTree = async () => {
+        setExportError("");
+        try {
+            const response = await fetch(`${API_BASE}/api/tree`, {
+                method: "DELETE",
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.detail || "Не удалось очистить дерево");
+            }
+            setSelectedNodeData(null);
+            setInfoMember(null);
+            setDeleteTarget(null);
+            setClearTreeConfirmOpen(false);
+            await fetchAndRender();
+        } catch (error) {
+            setExportError(error instanceof Error ? error.message : "Не удалось очистить дерево");
+        }
+    };
+
+    const inviteCollaborator = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setInviteError("");
+        setInviteStatus("");
+        const response = await fetch(`${API_BASE}/api/collaboration/invite`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({ email: inviteEmail }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            setInviteError(data.detail || "Не удалось добавить участника");
+            return;
+        }
+        setInviteStatus("Пользователь получил доступ к вашему дереву.");
+        setInviteEmail("");
+        void loadCollaborators();
+    };
+
+    const loadCollaborators = async () => {
+        const response = await fetch(`${API_BASE}/api/collaboration/members`, {
+            credentials: "include",
+        });
+        if (response.ok) setCollaborators(await response.json());
+    };
+
+    const removeCollaborator = async (memberId: number) => {
+        const response = await fetch(`${API_BASE}/api/collaboration/${memberId}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            setInviteError(data.detail || "Не удалось отключить доступ");
+            return;
+        }
+        setInviteStatus("Доступ отключён.");
+        void loadCollaborators();
+    };
+
+    const disableCollaboration = async () => {
+        if (!window.confirm("Отключить совместную работу и удалить всех редакторов?")) return;
+        const response = await fetch(`${API_BASE}/api/collaboration`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            setInviteError(data.detail || "Не удалось отключить совместную работу");
+            return;
+        }
+        setInviteStatus("Совместная работа отключена. Все редакторы удалены.");
+        const options = await loadTreeOptions();
+        const ownTree = options.find((tree) => tree.is_owner);
+        if (ownTree) await switchTree(ownTree.id);
+        void loadCollaborators();
+    };
+
+    const handleEditMember = (nodeData: MemberData) => {
+        setEditingMemberId(nodeData.id);
+        const nameParts = nodeData.label.trim().split(/\s+/);
+        setNewSurname(nameParts[0] ?? "");
+        setNewName(nameParts[1] ?? "");
+        setNewPatronymic(nameParts.slice(2).join(" "));
+        setBiography(nodeData.biography ?? "");
+        setExistingPhotoUrl(nodeData.photo_url ?? null);
+        setPhotoFile(null);
+        setValidationError("");
+        setSelectedNodeData(null);
+        setIsModalOpen(true);
+    };
+
+    const getMemberConnections = (memberId: string) => {
+        const connections = new Map<string, { role: string; member: MemberData }>();
+        const addConnection = (role: string, connectedId: string) => {
+            const connectedMember = members.find((member) => member.id === connectedId);
+            if (connectedMember) {
+                connections.set(`${role}-${connectedMember.id}`, {
+                    role,
+                    member: connectedMember,
+                });
+            }
+        };
+        const parentEdges = edgesRaw.filter((edge) => edge.type !== "spouse");
+        const parentIds = new Set(
+            parentEdges
+                .filter((edge) => edge.target === memberId)
+                .map((edge) => edge.source),
+        );
+        const siblingIds = new Set<string>();
+
+        parentEdges.forEach((edge) => {
+            if (edge.target === memberId) {
+                const parent = members.find((member) => member.id === edge.source);
+                addConnection(
+                    parent?.gender === "female" ? "Мать" : "Отец",
+                    edge.source,
+                );
+            } else if (edge.source === memberId) {
+                const child = members.find((member) => member.id === edge.target);
+                addConnection(
+                    child?.gender === "female" ? "Дочь" : "Сын",
+                    edge.target,
+                );
+            } else if (parentIds.has(edge.source) && edge.target !== memberId) {
+                siblingIds.add(edge.target);
+            }
+        });
+        siblingIds.forEach((siblingId) => {
+            const sibling = members.find((member) => member.id === siblingId);
+            addConnection(
+                sibling?.gender === "female" ? "Сестра" : "Брат",
+                siblingId,
+            );
+        });
+        edgesRaw
+            .filter((edge) => edge.type === "spouse")
+            .forEach((edge) => {
+                if (edge.source !== memberId && edge.target !== memberId) return;
+                const spouseId = edge.source === memberId ? edge.target : edge.source;
+                const spouse = members.find((member) => member.id === spouseId);
+                addConnection(spouse?.gender === "female" ? "Жена" : "Муж", spouseId);
+            });
+
+        return Array.from(connections.values());
+    };
+
+    const openRelativeForm = (role: RelativeRole) => {
+        if (!selectedNodeData) return;
+        setRelativeTargetId(selectedNodeData.id);
+        setRelativeMenuOpen(false);
+        setRelativeRole(role);
+        setSelectedExistingMemberId("");
+        setSelectedNodeData(null);
+        resetForm();
+        if (role === "мать" || role === "сестра" || role === "дочь" || role === "жена") {
+            setNewGender("female");
+        } else {
+            setNewGender("male");
+        }
+        setIsModalOpen(true);
+    };
+
+    const createRelativeLinks = async (relativeMemberId: string, role: RelativeRole, targetId: string) => {
+        if (relativeMemberId === targetId) {
+            throw new Error("Нельзя добавить человека родственником самому себе.");
+        }
+        const relativeMember = members.find((member) => member.id === relativeMemberId);
+        const targetMember = members.find((member) => member.id === targetId);
+        if (
+            relativeMember &&
+            ((role === "отец" || role === "сын" || role === "брат" || role === "муж") &&
+                relativeMember.gender !== "male" ||
+                (role === "мать" || role === "дочь" || role === "сестра" || role === "жена") &&
+                relativeMember.gender !== "female")
+        ) {
+            throw new Error(`Выбранный человек не подходит по полу для роли «${role}».`);
+        }
+
+        const relationships: Array<{ parentId: string; childId: string; type: "parent-child" | "spouse" }> = [];
+        if (role === "отец" || role === "мать") {
+            relationships.push({ parentId: relativeMemberId, childId: targetId, type: "parent-child" });
+        } else if (role === "сын" || role === "дочь") {
+            relationships.push({ parentId: targetId, childId: relativeMemberId, type: "parent-child" });
+            const partner = edgesRaw.find(
+                (edge) =>
+                    edge.type === "spouse" &&
+                    (edge.source === targetId || edge.target === targetId),
+            );
+            if (partner) {
+                relationships.push({
+                    parentId: partner.source === targetId ? partner.target : partner.source,
+                    childId: relativeMemberId,
+                    type: "parent-child",
+                });
+            }
+        } else if (role === "жена" || role === "муж") {
+            if (targetMember && relativeMember && targetMember.gender === relativeMember.gender) {
+                throw new Error("Супругами могут быть только мужчина и женщина.");
+            }
+            relationships.push({ parentId: targetId, childId: relativeMemberId, type: "spouse" });
+        } else {
+            const parents = edgesRaw.filter((edge) => edge.type !== "spouse" && edge.target === targetId);
+            if (parents.length === 0) {
+                throw new Error("Невозможно связать брата или сестру: у выбранного родственника не указаны родители.");
+            }
+            if (parents.some((parent) => parent.source === relativeMemberId)) {
+                throw new Error("Выбранный человек уже указан родителем этого родственника.");
+            }
+            parents.forEach((parent) => {
+                relationships.push({ parentId: parent.source, childId: relativeMemberId, type: "parent-child" });
+            });
+        }
+        await Promise.all(relationships.map(async ({ parentId, childId, type }) => {
+            const query = new URLSearchParams({
+                parent_id: parentId,
+                child_id: childId,
+                type,
+            });
+            const response = await fetch(`${API_BASE}/api/relationships?${query}`, {
+                method: "POST",
+                credentials: "include",
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(
+                    typeof data.detail === "string"
+                        ? data.detail
+                        : "Не удалось создать связь с выбранным человеком.",
+                );
+            }
+        }));
+    };
+
+    const handleSelectExistingMember = async (memberId: string) => {
+        if (!relativeRole || !relativeTargetId) return;
+        setValidationError("");
+        try {
+            await createRelativeLinks(memberId, relativeRole, relativeTargetId);
+            setIsModalOpen(false);
+            setRelativeRole(null);
+            setRelativeTargetId("");
+            setSelectedExistingMemberId("");
+            resetForm();
+            void fetchAndRender();
+        } catch (error) {
+            setValidationError(
+                error instanceof Error
+                    ? error.message
+                    : "Не удалось связать выбранного человека с родственником.",
+            );
+        }
+    };
+
+    const handleDeleteMember = async (id: string) => {
+        try {
+            const res = await fetch(`${API_BASE}/api/members/${id}`, {
+                method: "DELETE",
+                credentials: "include",
+            });
+            if (res.ok) {
+                setDeleteTarget(null);
+                setSelectedNodeData(null);
+                fetchAndRender();
+            }
+        } catch (err) {
+            console.error("Ошибка при удалении:", err);
+        }
+    };
+
+    const handleCreateMember = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setValidationError("");
+
+        if (editingMemberId !== null) {
+            const nameRegex = /^[A-Za-z\u0410-\u042F\u0430-\u044F\u0401\u0451-]+$/;
+            const firstName = newName.trim();
+            const surname = newSurname.trim();
+            const patronymic = newPatronymic.trim();
+            if (
+                ![firstName, surname].every((part) => nameRegex.test(part))
+                || (patronymic !== "" && !nameRegex.test(patronymic))
+            ) {
+                setValidationError("Имя, фамилия и отчество должны содержать только буквы и дефисы.");
+                return;
+            }
+            const formData = new FormData();
+            formData.append("label", [surname, firstName, patronymic].filter(Boolean).join(" "));
+            if (biography) formData.append("biography", biography.trim());
+            if (photoFile) formData.append("photo", photoFile);
+            try {
+                const res = await fetch(
+                    `${API_BASE}/api/members/${editingMemberId}`,
+                    {
+                        method: "PUT",
+                        body: formData,
+                        credentials: "include",
+                    },
+                );
+                if (res.ok) {
+                    const createdMember: MemberData = await res.json();
+                    if (relativeRole && relativeTargetId) {
+                        await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId);
+                    }
+                    resetForm();
+                    setIsModalOpen(false);
+                    setRelativeRole(null);
+                    setRelativeTargetId("");
+                    fetchAndRender();
+                } else {
+                    const data = await res.json().catch(() => ({}));
+                    setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
+                }
+            } catch {
+                setValidationError("Не удалось сохранить. Проверьте соединение.");
+            }
+            return;
+        }
+
+        const nameRegex = /^[A-Za-z\u0410-\u042F\u0430-\u044F\u0401\u0451-]+$/;
+        const firstName = newName.trim();
+        const surname = newSurname.trim();
+        const patronymic = newPatronymic.trim();
+        if (![firstName, surname, patronymic].every((part) => nameRegex.test(part))) {
+            setValidationError(
+                "Имя, фамилия и отчество должны содержать только буквы и дефисы.",
+            );
+            return;
+        }
+
+        if (dateType === "year" && yearDate && !/^\d{4}$/.test(yearDate)) {
+            setValidationError("Год рождения должен состоять строго из 4 цифр!");
+            return;
+        }
+
+        let finalBirthDate = "";
+        if (dateType === "exact" && exactDate) {
+            const [year, month, day] = exactDate.split("-");
+            finalBirthDate = `${day}.${month}.${year}`;
+        } else {
+            finalBirthDate = yearDate;
+        }
+
+        const formData = new FormData();
+        formData.append("label", `${surname} ${firstName} ${patronymic}`);
+        formData.append("gender", newGender);
+        if (finalBirthDate) formData.append("birth_date", finalBirthDate);
+        if (biography) formData.append("biography", biography.trim());
+        if (photoFile) formData.append("photo", photoFile);
+
+        try {
+            const res = await fetch(`${API_BASE}/api/members`, {
+                method: "POST",
+                body: formData,
+                credentials: "include",
+            });
+            if (res.ok) {
+                const createdMember: MemberData = await res.json();
+                if (relativeRole && relativeTargetId) {
+                    await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId);
+                }
+                resetForm();
+                setIsModalOpen(false);
+                setRelativeRole(null);
+                setRelativeTargetId("");
+                fetchAndRender();
+            } else {
+                const data = await res.json().catch(() => ({}));
+                setValidationError(data.detail || "Сервер вернул ошибку. Попробуйте снова.");
+            }
+        } catch {
+            setValidationError("Не удалось сохранить. Проверьте соединение.");
+        }
+    };
+
+    const resetForm = () => {
+        setNewName("");
+        setNewSurname("");
+        setNewPatronymic("");
+        setExactDate("");
+        setYearDate("");
+        setBiography("");
+        setPhotoFile(null);
+        setValidationError("");
+        setEditingMemberId(null);
+        setExistingPhotoUrl(null);
+        setSelectedExistingMemberId("");
+    };
+
+    // ----- Рендер -----
+    if (!authReady) {
+        return <main className={`${styles.authPage} ${isDarkTheme ? styles.darkTheme : styles.lightTheme}`}>Загрузка...</main>;
+    }
+
+    if (!authToken) {
+        return (
+            <main className={`${styles.authPage} ${isDarkTheme ? styles.darkTheme : styles.lightTheme}`}>
+                <section className={styles.authCard}>
+                    <div className={styles.authBrand}>
+                        <span className={styles.logoText}>家族</span>
+                    </div>
+                    <div className={styles.authHeader}>
+                        <h1>{authMode === "login" ? "С возвращением" : "Создать аккаунт"}</h1>
+                        <p>{authMode === "login" ? "Войдите, чтобы открыть своё дерево" : "Сохраните семейное дерево в своём аккаунте"}</p>
+                    </div>
+                    {authError && <div className={styles.error}>{authError}</div>}
+                    <form className={styles.authForm} onSubmit={handleAuthSubmit}>
+                        <label className={styles.field}>
+                            <span className={styles.label}>Email</span>
+                            <input
+                                className={styles.input}
+                                type="email"
+                                value={authEmail}
+                                onChange={(event) => setAuthEmail(event.target.value)}
+                                placeholder="you@example.com"
+                                autoComplete="email"
+                                required
+                            />
+                        </label>
+                        <label className={styles.field}>
+                            <span className={styles.label}>Пароль</span>
+                            <input
+                                className={styles.input}
+                                type="password"
+                                value={authPassword}
+                                onChange={(event) => setAuthPassword(event.target.value)}
+                                placeholder="Минимум 8 символов"
+                                autoComplete={authMode === "login" ? "current-password" : "new-password"}
+                                minLength={8}
+                                required
+                            />
+                        </label>
+                        <button className={styles.btnPrimary} type="submit" disabled={authBusy}>
+                            {authBusy ? "Проверяем..." : authMode === "login" ? "Войти" : "Зарегистрироваться"}
+                        </button>
+                    </form>
+                    <button
+                        className={styles.authSwitch}
+                        type="button"
+                        onClick={() => {
+                            setAuthMode(authMode === "login" ? "register" : "login");
+                            setAuthError("");
+                        }}
+                    >
+                        {authMode === "login" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
+                    </button>
+                </section>
+            </main>
+        );
+    }
+
+    return (
+        <div data-theme={isDarkTheme ? "dark" : "light"} className={`${styles.page} ${isDarkTheme ? styles.darkTheme : styles.lightTheme}`}>
+            <AppHeader
+                authUserEmail={authUserEmail}
+                treeOptions={treeOptions}
+                activeTreeOwnerId={activeTreeOwnerId}
+                isDarkTheme={isDarkTheme}
+                viewMenuOpen={viewMenuOpen}
+                spouseLineColor={spouseLineColor}
+                parentLineColor={parentLineColor}
+                spouseLineStyle={spouseLineStyle}
+                parentLineStyle={parentLineStyle}
+                spouseLineWidth={spouseLineWidth}
+                parentLineWidth={parentLineWidth}
+                onSwitchTree={(ownerId) => void switchTree(ownerId)}
+                onExportGedcom={exportGedcom}
+                onImportGedcom={importGedcom}
+                onClearTree={() => setClearTreeConfirmOpen(true)}
+                onOpenCollaboration={() => { setInviteOpen(true); setInviteError(""); setInviteStatus(""); void loadCollaborators(); }}
+                onToggleViewMenu={() => setViewMenuOpen((current) => !current)}
+                onToggleTheme={() => setIsDarkTheme((current) => !current)}
+                onLogout={logout}
+                onSpouseLineColorChange={setSpouseLineColor}
+                onParentLineColorChange={setParentLineColor}
+                onSpouseLineStyleChange={setSpouseLineStyle}
+                onParentLineStyleChange={setParentLineStyle}
+                onSpouseLineWidthChange={setSpouseLineWidth}
+                onParentLineWidthChange={setParentLineWidth}
+            />
+            <div className={styles.canvasWrap}>
+                <FamilyGraph
+                    members={members}
+                    edgesRaw={edgesRaw}
+                    isDarkTheme={isDarkTheme}
+                    enabled={Boolean(authToken)}
+                    spouseLineColor={spouseLineColor}
+                    parentLineColor={parentLineColor}
+                    spouseLineStyle={spouseLineStyle}
+                    parentLineStyle={parentLineStyle}
+                    spouseLineWidth={spouseLineWidth}
+                    parentLineWidth={parentLineWidth}
+                    onSelect={(member, position) => {
+                        setInfoMember(null);
+                        setRelativeMenuOpen(false);
+                        setSelectedNodeData(member);
+                        setActionMenuPosition(position);
+                    }}
+                    onClose={() => {
+                        setSelectedNodeData(null);
+                        setRelativeMenuOpen(false);
+                    }}
+                />
+
+                {exportError && (
+                    <div className={styles.error} role="alert">
+                        {exportError}
+                    </div>
+                )}
+
+                {loading && (
+                    <div className={styles.loading}>
+                        Синхронизация поколений 家族...
+                    </div>
+                )}
+
+                {!loading && members.length === 0 && (
+                    <div className={styles.empty}>
+                        <div className={styles.emptyIcon}>
+                            <span aria-hidden="true">家族</span>
+                        </div>
+                        <h3 className={styles.emptyTitle}>Древо пока пусто</h3>
+                        <p className={styles.emptyText}>
+                            Добавьте родственников, фотографии и настройте связи
+                            через панель.
+                        </p>
+                        <button
+                            className={styles.btnPrimary}
+                            onClick={() => {
+                                resetForm();
+                                setIsModalOpen(true);
+                            }}
+                        >
+                            Начать заполнение
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            {selectedNodeData && (
+                <MemberActionMenu
+                    member={selectedNodeData}
+                    position={actionMenuPosition}
+                    relativeMenuOpen={relativeMenuOpen}
+                    onToggleRelativeMenu={() => {
+                        setRelativeTargetId(selectedNodeData.id);
+                        setRelativeMenuOpen((current) => !current);
+                    }}
+                    onOpenRelativeForm={openRelativeForm}
+                    onInfo={() => {
+                        setInfoMember(selectedNodeData);
+                        setSelectedNodeData(null);
+                    }}
+                    onEdit={() => handleEditMember(selectedNodeData)}
+                    onDelete={() => {
+                        setDeleteTarget(selectedNodeData);
+                        setSelectedNodeData(null);
+                    }}
+                />
+            )}
+
+            {infoMember && (
+                <MemberInfoModal
+                    member={infoMember}
+                    connections={getMemberConnections(infoMember.id)}
+                    onClose={() => setInfoMember(null)}
+                    onOverlayClick={closeTransientUi}
+                />
+            )}
+            {isModalOpen && (
+                <MemberFormModal
+                    editingMemberId={editingMemberId}
+                    relativeRole={relativeRole}
+                    relativeTargetId={relativeTargetId}
+                    members={members}
+                    selectedExistingMemberId={selectedExistingMemberId}
+                    validationError={validationError}
+                    newSurname={newSurname}
+                    newName={newName}
+                    newPatronymic={newPatronymic}
+                    newGender={newGender}
+                    dateType={dateType}
+                    exactDate={exactDate}
+                    yearDate={yearDate}
+                    biography={biography}
+                    onSubmit={handleCreateMember}
+                    onSelectExistingMember={handleSelectExistingMember}
+                    onExistingMemberChange={setSelectedExistingMemberId}
+                    onClose={() => { setIsModalOpen(false); resetForm(); }}
+                    onOverlayClick={closeTransientUi}
+                    onSurnameChange={setNewSurname}
+                    onNameChange={setNewName}
+                    onPatronymicChange={setNewPatronymic}
+                    onGenderChange={setNewGender}
+                    onDateTypeChange={setDateType}
+                    onExactDateChange={setExactDate}
+                    onYearDateChange={setYearDate}
+                    onBiographyChange={setBiography}
+                    onPhotoChange={setPhotoFile}
+                />
+            )}
+            {deleteTarget && (
+                <div className={ui.overlay} onClick={closeTransientUi}>
+                    <div className={ui.deleteModal} role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
+                        <div className={ui.modalHeader}>
+                            <h2 className={ui.modalTitle}>Удалить родственника?</h2>
+                            <button
+                                className={ui.closeBtn}
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className={ui.deleteBody}>
+                            <p>
+                                Вы собираетесь удалить <strong>{deleteTarget.label}</strong>.
+                            </p>
+                            <p className={ui.deleteWarning}>
+                                Все связи этого родственника также будут удалены. Действие нельзя отменить.
+                            </p>
+                            <div className={ui.deleteActions}>
+                                <button
+                                    className={styles.btnSecondary}
+                                    type="button"
+                                    onClick={() => setDeleteTarget(null)}
+                                >
+                                    Отмена
+                                </button>
+                                <button
+                                    className={ui.deleteButton}
+                                    type="button"
+                                    onClick={() => handleDeleteMember(deleteTarget.id)}
+                                >
+                                    Удалить
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {clearTreeConfirmOpen && (
+                <div className={ui.overlay} onClick={() => setClearTreeConfirmOpen(false)}>
+                    <div className={ui.deleteModal} role="dialog" aria-modal="true" aria-labelledby="clear-tree-title" onClick={(event) => event.stopPropagation()}>
+                        <div className={ui.modalHeader}>
+                            <h2 className={ui.modalTitle} id="clear-tree-title">Очистить дерево?</h2>
+                            <button className={ui.closeBtn} type="button" onClick={() => setClearTreeConfirmOpen(false)}>
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className={ui.deleteBody}>
+                            {exportError && <div className={styles.error} role="alert">{exportError}</div>}
+                            <p>Удалить всех родственников и все связи из текущего дерева?</p>
+                            <p className={ui.deleteWarning}>Это действие нельзя отменить.</p>
+                            <div className={ui.deleteActions}>
+                                <button className={styles.btnSecondary} type="button" onClick={() => setClearTreeConfirmOpen(false)}>
+                                    Отмена
+                                </button>
+                                <button className={ui.deleteButton} type="button" onClick={() => void clearTree()}>
+                                    Очистить дерево
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {inviteOpen && (
+                <CollaborationModal
+                    collaborators={collaborators}
+                    inviteEmail={inviteEmail}
+                    inviteError={inviteError}
+                    inviteStatus={inviteStatus}
+                    isOwner={Boolean(treeOptions.find((tree) => tree.id === activeTreeOwnerId)?.is_owner)}
+                    onClose={() => setInviteOpen(false)}
+                    onOverlayClick={closeTransientUi}
+                    onInviteEmailChange={setInviteEmail}
+                    onSubmit={inviteCollaborator}
+                    onRemove={(id) => void removeCollaborator(id)}
+                    onDisable={() => void disableCollaboration()}
+                />
+            )}
+        </div>
+    );
+}

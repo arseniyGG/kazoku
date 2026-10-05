@@ -1,0 +1,59 @@
+"use client";
+
+import { MemberData } from "../../lib/family-layout";
+import styles from "./MemberActionMenu.module.css";
+
+type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "сын" | "дочь" | "жена" | "муж";
+
+type MemberActionMenuProps = {
+    member: MemberData;
+    position: { x: number; y: number };
+    relativeMenuOpen: boolean;
+    onToggleRelativeMenu: () => void;
+    onOpenRelativeForm: (role: RelativeRole) => void;
+    onInfo: () => void;
+    onEdit: () => void;
+    onDelete: () => void;
+};
+
+export default function MemberActionMenu({
+    member,
+    position,
+    relativeMenuOpen,
+    onToggleRelativeMenu,
+    onOpenRelativeForm,
+    onInfo,
+    onEdit,
+    onDelete,
+}: MemberActionMenuProps) {
+    return (
+        <div
+            className={styles.actionMenu}
+            role="menu"
+            aria-label={`Действия для ${member.label}`}
+            style={{ left: position.x, top: position.y }}
+            onClick={(event) => event.stopPropagation()}
+        >
+            <div className={styles.actionMenuTitle}>{member.label}</div>
+            <button className={styles.actionMenuItem} type="button" onClick={onToggleRelativeMenu}>
+                Добавить родственника
+            </button>
+            {relativeMenuOpen && (
+                <div className={styles.actionMenuRoles} role="group" aria-label="Роль родственника">
+                    <span className={styles.actionMenuSubmenuTitle}>Роль родственника</span>
+                    {([
+                        ["отец", "Отец"], ["мать", "Мать"], ["брат", "Брат"], ["сестра", "Сестра"],
+                        ["сын", "Сын"], ["дочь", "Дочь"], ["жена", "Жена"], ["муж", "Муж"],
+                    ] as const).map(([role, label]) => (
+                        <button key={role} className={styles.actionMenuRole} type="button" onClick={() => onOpenRelativeForm(role)}>
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            )}
+            <button className={styles.actionMenuItem} type="button" onClick={onInfo}>Информация</button>
+            <button className={styles.actionMenuItem} type="button" onClick={onEdit}>Редактировать</button>
+            <button className={`${styles.actionMenuItem} ${styles.actionMenuDanger}`} type="button" onClick={onDelete}>Удалить</button>
+        </div>
+    );
+}

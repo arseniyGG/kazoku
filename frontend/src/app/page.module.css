@@ -1,0 +1,307 @@
+.page {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #111a2b;
+  overflow: hidden;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.logoText {
+  font-family: var(--font-shippori-mincho), "Yu Mincho", serif;
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #e2e8f0;
+}
+
+.authPage {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #111a2b;
+  color: #e2e8f0;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.authCard {
+  width: min(430px, 100%);
+  padding: 32px;
+  border: 1px solid #263449;
+  border-radius: 20px;
+  background: #172338;
+  box-shadow: 0 24px 80px rgba(2, 6, 23, 0.4);
+}
+
+.authBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 32px;
+}
+
+.authHeader h1 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 1.7rem;
+}
+
+.authHeader p {
+  margin: 8px 0 24px;
+  color: #94a3b8;
+}
+
+.authForm {
+  display: grid;
+  gap: 4px;
+}
+
+.authForm .btnPrimary {
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.authSwitch {
+  width: 100%;
+  margin-top: 18px;
+  border: 0;
+  background: transparent;
+  color: #a5b4fc;
+  cursor: pointer;
+  font: inherit;
+}
+
+.btn,
+.btnPrimary,
+.btnSecondary {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.page button,
+.page input,
+.page select,
+.page textarea,
+.page [role="dialog"] {
+  transition: background-color 220ms ease, color 220ms ease,
+    border-color 220ms ease, box-shadow 220ms ease, transform 180ms ease,
+    opacity 180ms ease;
+}
+
+.page button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+.page button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.page input:hover,
+.page select:hover,
+.page textarea:hover {
+  border-color: #64748b;
+}
+
+.page .canvasWrap {
+  transition: background-color 220ms ease, color 220ms ease,
+    border-color 220ms ease, box-shadow 220ms ease, transform 180ms ease,
+    opacity 180ms ease;
+}
+
+.btnPrimary {
+  background: #4f46e5;
+  color: white;
+}
+
+.btnSecondary {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.canvasWrap {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: #111a2b;
+}
+
+.loading,
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 26, 43, 0.9);
+  z-index: 10;
+}
+
+.loading {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.empty {
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+  padding: 20px;
+}
+
+.emptyIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e293b;
+  color: #a5b4fc;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: #f8fafc;
+}
+
+.emptyText {
+  margin: 0 0 12px;
+  max-width: 380px;
+  color: #94a3b8;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #3f1d2e;
+  color: #fda4af;
+  border: 1px solid #7f1d3b;
+  border-radius: 10px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.label {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.input {
+  width: 100%;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 9px 12px;
+  font: inherit;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.lightTheme {
+  background: #e7ecf3;
+  color: #1e293b;
+}
+
+.lightTheme.authPage {
+  background: #e7ecf3;
+  color: #1e293b;
+}
+
+.lightTheme .authCard {
+  border-color: #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.12);
+}
+
+.lightTheme .authHeader h1 {
+  color: #1e293b;
+}
+
+.lightTheme .authHeader p {
+  color: #64748b;
+}
+
+.lightTheme .authSwitch {
+  color: #4f46e5;
+}
+
+.lightTheme .logoText {
+  color: #1e293b;
+}
+
+.lightTheme .canvasWrap {
+  background: #e7ecf3;
+}
+
+.lightTheme .btnSecondary {
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #94a3b8;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.lightTheme .btnSecondary:hover {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #3730a3;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.18);
+}
+
+.lightTheme .loading,
+.lightTheme .empty {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+.lightTheme .loading {
+  color: #475569;
+}
+
+.lightTheme .emptyTitle {
+  color: #1e293b;
+}
+
+.lightTheme .emptyText {
+  color: #64748b;
+}
+
+.lightTheme .emptyIcon {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.lightTheme .label {
+  color: #64748b;
+}
+
+.lightTheme .input {
+  background: #ffffff;
+  color: #1e293b;
+  border-color: #e2e8f0;
+}
+
+.lightTheme .error {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}

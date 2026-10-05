@@ -1,0 +1,8 @@
+.env
+*.env
+kazoku.db
+kazoku.db-*
+static/uploads/*
+__pycache__/
+*.py[cod]
+.git/

@@ -1,0 +1,23 @@
+# Secrets and local configuration
+.env
+.env.*
+*.env
+!.env.example
+.venv/
+venv/
+
+# Local databases and Python runtime files
+backend/kazoku.db
+backend/.token_secret
+backend/kazoku.db-*
+__pycache__/
+*.py[cod]
+
+# User-uploaded data
+backend/static/uploads/*
+!backend/static/uploads/.gitkeep
+
+# Frontend build output
+frontend/.next/
+frontend/node_modules/
+frontend/tsconfig.tsbuildinfo

@@ -1,0 +1,100 @@
+.viewCardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.viewConnections {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.viewConnections li {
+  line-height: 1.45;
+}
+
+.viewConnections li span {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.viewRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.viewPhoto,
+.viewAvatar {
+  width: 80px;
+  height: 80px;
+  flex: 0 0 80px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.viewAvatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #334155;
+}
+
+.viewAvatarMale {
+  background: #172d49;
+  color: #93c5fd;
+}
+
+.viewAvatarFemale {
+  background: #4a1f40;
+  color: #f9a8d4;
+}
+
+.viewName {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 1.25rem;
+}
+
+.viewMeta,
+.viewBio {
+  margin: 0;
+  color: #cbd5e1;
+}
+
+.viewMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: #94a3b8;
+  font-size: 0.85rem;
+}
+
+.viewBio {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+:global([data-theme="light"]) .viewConnections {
+  color: #475569;
+}
+
+:global([data-theme="light"]) .viewConnections li span,
+:global([data-theme="light"]) .viewMeta {
+  color: #64748b;
+}
+
+:global([data-theme="light"]) .viewBio {
+  color: #475569;
+}
+
+:global([data-theme="light"]) .viewName {
+  color: #1e293b;
+}

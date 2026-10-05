@@ -1,0 +1,43 @@
+services:
+  # Сервис базы данных PostgreSQL
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: kazoku_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: kazoku_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - kazoku_network
+
+  # Сервис нашего FastAPI бэкенда
+  backend_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kazoku_backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      # Подключаемся к Postgres внутри сети Docker (вместо localhost пишем имя сервиса db)
+      - DATABASE_URL=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres_db:5432/kazoku_db
+      - TOKEN_SECRET=${TOKEN_SECRET:?Set TOKEN_SECRET in .env}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000}
+      - COOKIE_SECURE=${COOKIE_SECURE:-true}
+    depends_on:
+      - postgres_db
+    networks:
+      - kazoku_network
+
+volumes:
+  postgres_data: # Область памяти, чтобы данные пользователей не стирались при перезапуске докера
+
+networks:
+  kazoku_network:
+    driver: bridge
