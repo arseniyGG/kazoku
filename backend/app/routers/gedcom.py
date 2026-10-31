@@ -7,7 +7,11 @@ from ..database import get_db
 from ..models import MemberORM, RelationshipORM, UserORM
 from ..security import get_current_user, tree_owner_id
 from ..services.gedcom import parse_gedcom, to_gedcom_date
-from ..services.validation import validate_birth_date, validate_name
+from ..services.validation import (
+    validate_birth_date,
+    validate_death_date,
+    validate_name,
+)
 
 router = APIRouter(tags=["gedcom"])
 
@@ -39,6 +43,13 @@ async def export_gedcom(
         lines.append(f"1 SEX {'F' if member.gender == 'female' else 'M'}")
         if member.birth_date:
             lines.extend(["1 BIRT", f"2 DATE {member.birth_date}"])
+        if not member.is_alive:
+            lines.append("1 DEAT Y")
+            if member.death_date:
+                lines.extend(["2 DATE " + (to_gedcom_date(member.death_date) or member.death_date)])
+        for relationship in relationships:
+            if relationship.type == "sibling" and relationship.parent_id == member.id:
+                lines.append(f"1 _SIBL @I{relationship.child_id}@")
     spouse_edges = [rel for rel in relationships if rel.type == "spouse"]
     parent_edges = [rel for rel in relationships if rel.type == "parent-child"]
     families: list[tuple[int | None, int | None, list[int], str | None]] = []
@@ -94,6 +105,10 @@ async def import_gedcom(
             name=validate_name(person["name"]),
             gender=person["gender"],
             birth_date=validate_birth_date(person.get("birth_date")),
+            is_alive=person.get("is_alive", True),
+            death_date=validate_death_date(
+                person.get("death_date"), person.get("birth_date")
+            ),
             owner_id=owner_id,
         )
         db.add(member)
@@ -134,6 +149,24 @@ async def import_gedcom(
                                 type="parent-child",
                             )
                         )
+    sibling_pairs: set[tuple[int, int]] = set()
+    for ged_id, person in individuals.items():
+        member = imported[ged_id]
+        for sibling_ged_id in person.get("siblings", []):
+            sibling = imported.get(sibling_ged_id)
+            if not sibling or sibling.id == member.id:
+                continue
+            pair = tuple(sorted((member.id, sibling.id)))
+            if pair in sibling_pairs:
+                continue
+            sibling_pairs.add(pair)
+            db.add(
+                RelationshipORM(
+                    parent_id=pair[0],
+                    child_id=pair[1],
+                    type="sibling",
+                )
+            )
     await db.commit()
     return {
         "status": "success",

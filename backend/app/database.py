@@ -29,6 +29,14 @@ async def lifespan(_: FastAPI):
                 )
                 await conn.execute(
                     text(
+                        "ALTER TABLE members ADD COLUMN IF NOT EXISTS is_alive BOOLEAN NOT NULL DEFAULT TRUE"
+                    )
+                )
+                await conn.execute(
+                    text("ALTER TABLE members ADD COLUMN IF NOT EXISTS death_date VARCHAR(20)")
+                )
+                await conn.execute(
+                    text(
                         "ALTER TABLE relationships ADD COLUMN IF NOT EXISTS marriage_date VARCHAR(20)"
                     )
                 )

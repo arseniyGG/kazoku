@@ -6,6 +6,8 @@ export type MemberData = {
     label: string;
     gender: "male" | "female";
     birth_date?: string | null;
+    is_alive?: boolean;
+    death_date?: string | null;
     biography?: string | null;
     photo_url?: string | null;
 };
@@ -78,7 +80,7 @@ export function computeChildrenByCouple(
     edges: RawEdge[],
 ): Map<string, Set<string>> {
     const parentChild = edges.filter(
-        (e) => e.type !== "spouse" && e.source && e.target && e.source !== e.target,
+        (e) => e.type === "parent-child" && e.source && e.target && e.source !== e.target,
     );
     const result = new Map<string, Set<string>>();
 
@@ -113,7 +115,7 @@ export type LayoutResult = {
         id: string;
         source: string;
         target: string;
-        kind: "spouse" | "parent-child" | "ghost-link";
+        kind: "spouse" | "parent-child" | "sibling" | "ghost-link";
     }>;
 };
 
@@ -135,7 +137,7 @@ export function computeRecursiveLayout(
     });
 
     const parentChildEdges = edges.filter(
-        (e) => e.type !== "spouse" && e.source && e.target && e.source !== e.target,
+        (e) => e.type === "parent-child" && e.source && e.target && e.source !== e.target,
     );
 
     // ============================================================
@@ -553,7 +555,7 @@ export function computeFamilyUnitLayout(
     const validMembers = new Set(members.map((member) => member.id));
     const parentChildEdges = edges.filter(
         (edge) =>
-            edge.type !== "spouse" &&
+            edge.type === "parent-child" &&
             edge.source !== edge.target &&
             validMembers.has(edge.source) &&
             validMembers.has(edge.target),
@@ -800,7 +802,7 @@ function computeSubtreeFamilyLayout(
 
     const parentChildEdges = edges.filter(
         (edge) =>
-            edge.type !== "spouse" &&
+            edge.type === "parent-child" &&
             edge.source !== edge.target &&
             memberToUnit.has(edge.source) &&
             memberToUnit.has(edge.target),
@@ -1119,7 +1121,7 @@ function computeCrossingMinimizedLayout(
 
     const parentChildEdges = edges.filter(
         (edge) =>
-            edge.type !== "spouse" &&
+            edge.type === "parent-child" &&
             edge.source !== edge.target &&
             unitByMember.has(edge.source) &&
             unitByMember.has(edge.target),

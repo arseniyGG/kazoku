@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -15,6 +15,8 @@ class MemberORM(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     gender: Mapped[str] = mapped_column(String(10), nullable=False)
     birth_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    is_alive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    death_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     biography: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     photo_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     owner_id: Mapped[Optional[int]] = mapped_column(

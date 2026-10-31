@@ -5,7 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import MemberORM, RelationshipORM, UserORM
 from ..security import get_current_user, tree_owner_id
-from ..services.validation import validate_birth_date
+from ..services.validation import (
+    generation_level,
+    validate_birth_date,
+    validate_relationship_ages,
+)
 
 router = APIRouter(prefix="/api/relationships", tags=["relationships"])
 
@@ -21,7 +25,7 @@ async def create_relationship(
     user: UserORM = Depends(get_current_user),
 ):
     relationship_type = type.lower().strip()
-    if relationship_type not in {"parent-child", "spouse"}:
+    if relationship_type not in {"parent-child", "spouse", "sibling"}:
         raise HTTPException(status_code=400, detail="Unsupported relationship type")
     if marriage_date and relationship_type != "spouse":
         raise HTTPException(
@@ -58,6 +62,87 @@ async def create_relationship(
             detail="Супругами могут быть только мужчина и женщина",
         )
 
+    if relationship_type == "sibling":
+        owner_members = (
+            await db.execute(select(MemberORM.id).where(MemberORM.owner_id == owner_id))
+        ).scalars().all()
+        parent_relations = await db.execute(
+            select(RelationshipORM).where(
+                RelationshipORM.type == "parent-child",
+                RelationshipORM.parent_id.in_(owner_members or [-1]),
+                RelationshipORM.child_id.in_(owner_members or [-1]),
+            )
+        )
+        parent_ids_by_child: dict[int, list[int]] = {}
+        for relationship in parent_relations.scalars().all():
+            parent_ids_by_child.setdefault(relationship.child_id, []).append(
+                relationship.parent_id
+            )
+        parent_level = generation_level(parent_id, parent_ids_by_child)
+        child_level = generation_level(child_id, parent_ids_by_child)
+        if parent_level is None or child_level is None or parent_level != child_level:
+            raise HTTPException(
+                status_code=400,
+                detail="Братья и сёстры должны относиться к одному поколению.",
+            )
+        validate_relationship_ages(
+            "sibling", parent.birth_date, child.birth_date
+        )
+    elif relationship_type == "parent-child":
+        sibling_exists = await db.execute(
+            select(RelationshipORM).where(
+                RelationshipORM.type == "sibling",
+                (
+                    (
+                        (RelationshipORM.parent_id == parent_id)
+                        & (RelationshipORM.child_id == child_id)
+                    )
+                    | (
+                        (RelationshipORM.parent_id == child_id)
+                        & (RelationshipORM.child_id == parent_id)
+                    )
+                ),
+            )
+        )
+        if sibling_exists.scalars().first():
+            raise HTTPException(
+                status_code=400,
+                detail="Нельзя указать брата или сестру родителем или ребёнком.",
+            )
+        owner_members = (
+            await db.execute(select(MemberORM.id).where(MemberORM.owner_id == owner_id))
+        ).scalars().all()
+        owner_relationships = (
+            await db.execute(
+                select(RelationshipORM).where(
+                    RelationshipORM.type == "parent-child",
+                    RelationshipORM.parent_id.in_(owner_members or [-1]),
+                    RelationshipORM.child_id.in_(owner_members or [-1]),
+                )
+            )
+        ).scalars().all()
+        children_by_parent: dict[int, list[int]] = {}
+        for relationship in owner_relationships:
+            children_by_parent.setdefault(relationship.parent_id, []).append(
+                relationship.child_id
+            )
+        pending = [child_id]
+        descendants: set[int] = set()
+        while pending:
+            current_id = pending.pop()
+            if current_id in descendants:
+                continue
+            descendants.add(current_id)
+            pending.extend(children_by_parent.get(current_id, []))
+        if parent_id in descendants:
+            raise HTTPException(
+                status_code=400,
+                detail="Нельзя создать связь родитель-ребёнок, которая образует цикл поколений.",
+            )
+        validate_relationship_ages(
+            relationship_type, parent.birth_date, child.birth_date
+        )
+
     relationship_filter = (
         (
             (RelationshipORM.parent_id == parent_id)
@@ -67,7 +152,7 @@ async def create_relationship(
             (RelationshipORM.parent_id == child_id)
             & (RelationshipORM.child_id == parent_id)
         )
-        if relationship_type == "spouse"
+        if relationship_type in {"spouse", "sibling"}
         else (
             (RelationshipORM.parent_id == parent_id)
             & (RelationshipORM.child_id == child_id)

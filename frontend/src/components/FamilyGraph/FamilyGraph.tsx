@@ -173,6 +173,16 @@ export default function FamilyGraph({
                         "line-opacity": 0,
                     },
                 },
+                {
+                    selector: "edge.sibling",
+                    style: {
+                        "line-color": "rgba(0,0,0,0)",
+                        width: 0.1,
+                        "curve-style": "straight",
+                        "target-arrow-shape": "none",
+                        "line-opacity": 0,
+                    },
+                },
             ],
             layout: { name: "preset" },
             wheelSensitivity: 0.8,
@@ -473,6 +483,34 @@ export default function FamilyGraph({
                 );
                 finishConnectionRoute();
             });
+            edgesRaw
+                .filter((edge) => edge.type === "sibling")
+                .forEach((edge) => {
+                    const first = cy.getElementById(edge.source);
+                    const second = cy.getElementById(edge.target);
+                    if (first.empty() || second.empty()) return;
+                    const firstPosition = first.position();
+                    const secondPosition = second.position();
+                    const siblingY =
+                        Math.max(firstPosition.y, secondPosition.y) + NODE_H / 2 + 18;
+                    appendLinePath(
+                        orthogonalPath([
+                            {
+                                x: firstPosition.x,
+                                y: firstPosition.y + NODE_H / 2,
+                            },
+                            { x: firstPosition.x, y: siblingY },
+                            { x: secondPosition.x, y: siblingY },
+                            {
+                                x: secondPosition.x,
+                                y: secondPosition.y + NODE_H / 2,
+                            },
+                        ]),
+                        parentLineColor,
+                        parentLineWidth,
+                        parentLineStyle,
+                    );
+                });
 
             const familyConnections = parentGroups.flatMap(([ghostId, edges]) => {
                 const ghostNode = cy.getElementById(ghostId);

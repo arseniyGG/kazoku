@@ -28,8 +28,11 @@ import {
     readLineSettings,
     saveLineSettings,
 } from "../lib/line-settings";
-
-type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "сын" | "дочь" | "жена" | "муж";
+import {
+    getAvailableRelativeRoles,
+    isEligibleRelativeCandidate,
+    RelativeRole,
+} from "../lib/relative-eligibility";
 
 export default function Home() {
 
@@ -82,6 +85,8 @@ export default function Home() {
     const [newSurname, setNewSurname] = useState("");
     const [newPatronymic, setNewPatronymic] = useState("");
     const [newGender, setNewGender] = useState<"male" | "female">("male");
+    const [isAlive, setIsAlive] = useState(true);
+    const [deathDate, setDeathDate] = useState("");
     const [dateType, setDateType] = useState<"exact" | "year">("exact");
     const [exactDate, setExactDate] = useState("");
     const [yearDate, setYearDate] = useState("");
@@ -169,6 +174,7 @@ export default function Home() {
                 });
                 if (response.status === 401) {
                     setAuthToken(null);
+                    setAuthMode("login");
                     return;
                 }
                 if (!response.ok) {
@@ -237,6 +243,7 @@ export default function Home() {
             });
             if (res.status === 401) {
                 setAuthToken(null);
+                setAuthMode("login");
                 setAuthUserEmail("");
                 setMembers([]);
                 setEdgesRaw([]);
@@ -331,6 +338,7 @@ export default function Home() {
         fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" })
             .finally(() => {
                 setAuthToken(null);
+                setAuthMode("login");
                 setAuthUserEmail("");
                 setMembers([]);
                 setEdgesRaw([]);
@@ -504,6 +512,24 @@ export default function Home() {
         setNewSurname(nameParts[0] ?? "");
         setNewName(nameParts[1] ?? "");
         setNewPatronymic(nameParts.slice(2).join(" "));
+        setNewGender(nodeData.gender);
+        setIsAlive(nodeData.is_alive !== false);
+        const exactDeath = nodeData.death_date?.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+        setDeathDate(
+            exactDeath
+                ? `${exactDeath[3]}-${exactDeath[2]}-${exactDeath[1]}`
+                : "",
+        );
+        const exactBirth = nodeData.birth_date?.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+        if (exactBirth) {
+            setDateType("exact");
+            setExactDate(`${exactBirth[3]}-${exactBirth[2]}-${exactBirth[1]}`);
+            setYearDate("");
+        } else {
+            setDateType("year");
+            setYearDate(nodeData.birth_date?.match(/^\d{4}$/)?.[0] ?? "");
+            setExactDate("");
+        }
         setBiography(nodeData.biography ?? "");
         setExistingPhotoUrl(nodeData.photo_url ?? null);
         setPhotoFile(null);
@@ -523,7 +549,7 @@ export default function Home() {
                 });
             }
         };
-        const parentEdges = edgesRaw.filter((edge) => edge.type !== "spouse");
+        const parentEdges = edgesRaw.filter((edge) => edge.type === "parent-child");
         const parentIds = new Set(
             parentEdges
                 .filter((edge) => edge.target === memberId)
@@ -563,6 +589,20 @@ export default function Home() {
                 const spouse = members.find((member) => member.id === spouseId);
                 addConnection(spouse?.gender === "female" ? "Жена" : "Муж", spouseId);
             });
+        edgesRaw
+            .filter(
+                (edge) =>
+                    edge.type === "sibling" &&
+                    (edge.source === memberId || edge.target === memberId),
+            )
+            .forEach((edge) => {
+                const siblingId = edge.source === memberId ? edge.target : edge.source;
+                const sibling = members.find((member) => member.id === siblingId);
+                addConnection(
+                    sibling?.gender === "female" ? "Сестра" : "Брат",
+                    siblingId,
+                );
+            });
 
         return Array.from(connections.values());
     };
@@ -580,6 +620,8 @@ export default function Home() {
         } else {
             setNewGender("male");
         }
+        setIsAlive(true);
+        setDeathDate("");
         setIsModalOpen(true);
     };
 
@@ -588,12 +630,31 @@ export default function Home() {
         role: RelativeRole,
         targetId: string,
         marriageDate = weddingDate,
+        newMemberData?: Pick<MemberData, "gender" | "birth_date">,
+        isNewlyCreated = false,
     ) => {
         if (relativeMemberId === targetId) {
             throw new Error("Нельзя добавить человека родственником самому себе.");
         }
         const relativeMember = members.find((member) => member.id === relativeMemberId);
         const targetMember = members.find((member) => member.id === targetId);
+        const candidateGender = relativeMember?.gender ?? newMemberData?.gender ??
+            (role === "отец" || role === "брат" || role === "сын" || role === "муж"
+                ? "male"
+                : "female");
+        if (
+            !isEligibleRelativeCandidate(
+                members,
+                edgesRaw,
+                targetId,
+                role,
+                relativeMemberId,
+                candidateGender,
+                relativeMember?.birth_date ?? newMemberData?.birth_date,
+            )
+        ) {
+            throw new Error("Эту связь нельзя создать: выбранный человек уже связан с родственником или это приведёт к противоречию в дереве.");
+        }
         if (
             relativeMember &&
             ((role === "отец" || role === "сын" || role === "брат" || role === "муж") &&
@@ -604,7 +665,7 @@ export default function Home() {
             throw new Error(`Выбранный человек не подходит по полу для роли «${role}».`);
         }
 
-        const relationships: Array<{ parentId: string; childId: string; type: "parent-child" | "spouse" }> = [];
+        const relationships: Array<{ parentId: string; childId: string; type: "parent-child" | "spouse" | "sibling" }> = [];
         if (role === "отец" || role === "мать") {
             relationships.push({ parentId: relativeMemberId, childId: targetId, type: "parent-child" });
         } else if (role === "сын" || role === "дочь") {
@@ -627,16 +688,18 @@ export default function Home() {
             }
             relationships.push({ parentId: targetId, childId: relativeMemberId, type: "spouse" });
         } else {
-            const parents = edgesRaw.filter((edge) => edge.type !== "spouse" && edge.target === targetId);
-            if (parents.length === 0) {
-                throw new Error("Невозможно связать брата или сестру: у выбранного родственника не указаны родители.");
+            const parents = edgesRaw.filter((edge) => edge.type === "parent-child" && edge.target === targetId);
+            if (isNewlyCreated) {
+                if (parents.length === 0) {
+                    relationships.push({ parentId: targetId, childId: relativeMemberId, type: "sibling" });
+                } else {
+                    parents.forEach((parent) => {
+                        relationships.push({ parentId: parent.source, childId: relativeMemberId, type: "parent-child" });
+                    });
+                }
+            } else {
+                relationships.push({ parentId: targetId, childId: relativeMemberId, type: "sibling" });
             }
-            if (parents.some((parent) => parent.source === relativeMemberId)) {
-                throw new Error("Выбранный человек уже указан родителем этого родственника.");
-            }
-            parents.forEach((parent) => {
-                relationships.push({ parentId: parent.source, childId: relativeMemberId, type: "parent-child" });
-            });
         }
         await Promise.all(relationships.map(async ({ parentId, childId, type }) => {
             const query = new URLSearchParams({
@@ -723,6 +786,23 @@ export default function Home() {
             }
             const formData = new FormData();
             formData.append("label", [surname, firstName, patronymic].filter(Boolean).join(" "));
+            const editingBirthDate =
+                dateType === "exact" && exactDate
+                    ? `${exactDate.slice(8, 10)}.${exactDate.slice(5, 7)}.${exactDate.slice(0, 4)}`
+                    : yearDate;
+            if (editingBirthDate && dateType === "year" && !/^\d{4}$/.test(editingBirthDate)) {
+                showError("Год рождения должен состоять строго из 4 цифр.");
+                return;
+            }
+            formData.append("gender", newGender);
+            formData.append("birth_date", editingBirthDate);
+            formData.append("is_alive", String(isAlive));
+            formData.append(
+                "death_date",
+                !isAlive && deathDate
+                    ? `${deathDate.slice(8, 10)}.${deathDate.slice(5, 7)}.${deathDate.slice(0, 4)}`
+                    : "",
+            );
             if (biography) formData.append("biography", biography.trim());
             if (photoFile) formData.append("photo", photoFile);
             try {
@@ -737,7 +817,16 @@ export default function Home() {
                 if (res.ok) {
                     const createdMember: MemberData = await res.json();
                     if (relativeRole && relativeTargetId) {
-                        await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId, weddingDate);
+                        await createRelativeLinks(
+                            createdMember.id,
+                            relativeRole,
+                            relativeTargetId,
+                            weddingDate,
+                            {
+                                gender: createdMember.gender,
+                                birth_date: editingBirthDate || null,
+                            },
+                        );
                     }
                     resetForm();
                     setIsModalOpen(false);
@@ -778,6 +867,30 @@ export default function Home() {
             return;
         }
 
+        const currentYear = new Date().getFullYear();
+        const earliestYear = currentYear - 100;
+        if (dateType === "year" && yearDate) {
+            const birthYear = Number(yearDate);
+            if (birthYear < earliestYear || birthYear > currentYear) {
+                showError(`Год рождения должен быть от ${earliestYear} до ${currentYear}.`);
+                return;
+            }
+        }
+        if (dateType === "exact" && exactDate) {
+            const birthDate = new Date(`${exactDate}T00:00:00`);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const earliestDate = new Date(earliestYear, 0, 1);
+            if (
+                Number.isNaN(birthDate.getTime()) ||
+                birthDate < earliestDate ||
+                birthDate > today
+            ) {
+                showError(`Дата рождения должна быть не раньше ${earliestYear} года и не позже сегодняшнего дня.`);
+                return;
+            }
+        }
+
         let finalBirthDate = "";
         if (dateType === "exact" && exactDate) {
             const [year, month, day] = exactDate.split("-");
@@ -786,9 +899,34 @@ export default function Home() {
             finalBirthDate = yearDate;
         }
 
+        if (relativeRole && relativeTargetId) {
+            const candidateId = "__new_relative_candidate__";
+            if (
+                !isEligibleRelativeCandidate(
+                    members,
+                    edgesRaw,
+                    relativeTargetId,
+                    relativeRole,
+                    candidateId,
+                    newGender,
+                    finalBirthDate,
+                )
+            ) {
+                showError("Дата рождения или пол не подходят для выбранной роли. Проверьте разницу в возрасте и поколения.");
+                return;
+            }
+        }
+
         const formData = new FormData();
         formData.append("label", [surname, firstName, patronymic].filter(Boolean).join(" "));
         formData.append("gender", newGender);
+        formData.append("is_alive", String(isAlive));
+        if (!isAlive && deathDate) {
+            formData.append(
+                "death_date",
+                `${deathDate.slice(8, 10)}.${deathDate.slice(5, 7)}.${deathDate.slice(0, 4)}`,
+            );
+        }
         if (finalBirthDate) formData.append("birth_date", finalBirthDate);
         if (biography) formData.append("biography", biography.trim());
         if (photoFile) formData.append("photo", photoFile);
@@ -802,7 +940,17 @@ export default function Home() {
             if (res.ok) {
                 const createdMember: MemberData = await res.json();
                 if (relativeRole && relativeTargetId) {
-                    await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId, weddingDate);
+                    await createRelativeLinks(
+                        createdMember.id,
+                        relativeRole,
+                        relativeTargetId,
+                        weddingDate,
+                        {
+                            gender: createdMember.gender,
+                            birth_date: finalBirthDate || null,
+                        },
+                        true,
+                    );
                 }
                 resetForm();
                 setIsModalOpen(false);
@@ -828,9 +976,12 @@ export default function Home() {
         setNewPatronymic("");
         setExactDate("");
         setYearDate("");
+        setDateType("exact");
         setBiography("");
         setPhotoFile(null);
         setWeddingDate("");
+        setIsAlive(true);
+        setDeathDate("");
         clearErrors();
         setEditingMemberId(null);
         setExistingPhotoUrl(null);
@@ -1035,22 +1186,15 @@ export default function Home() {
             <Presence
                 show={Boolean(selectedNodeData)}
                 className={presenceStyles.menu}
-                identity={selectedNodeData?.id}
             >
             {selectedNodeData && (
                 <MemberActionMenu
                     member={selectedNodeData}
-                    existingParentGenders={edgesRaw
-                        .filter(
-                            (edge) =>
-                                edge.type === "parent-child" &&
-                                edge.target === selectedNodeData.id,
-                        )
-                        .map(
-                            (edge) =>
-                                members.find((member) => member.id === edge.source)?.gender,
-                        )
-                        .filter((gender): gender is MemberData["gender"] => gender !== undefined)}
+                    availableRoles={getAvailableRelativeRoles(
+                        selectedNodeData,
+                        members,
+                        edgesRaw,
+                    )}
                     position={actionMenuPosition}
                     relativeMenuOpen={relativeMenuOpen}
                     onToggleRelativeMenu={() => {
@@ -1117,11 +1261,14 @@ export default function Home() {
                     relativeRole={relativeRole}
                     relativeTargetId={relativeTargetId}
                     members={members}
+                    relationships={edgesRaw}
                     selectedExistingMemberId={selectedExistingMemberId}
                     newSurname={newSurname}
                     newName={newName}
                     newPatronymic={newPatronymic}
                     newGender={newGender}
+                    isAlive={isAlive}
+                    deathDate={deathDate}
                     dateType={dateType}
                     exactDate={exactDate}
                     yearDate={yearDate}
@@ -1138,6 +1285,8 @@ export default function Home() {
                     onNameChange={setNewName}
                     onPatronymicChange={setNewPatronymic}
                     onGenderChange={setNewGender}
+                    onIsAliveChange={setIsAlive}
+                    onDeathDateChange={setDeathDate}
                     onDateTypeChange={setDateType}
                     onExactDateChange={setExactDate}
                     onYearDateChange={setYearDate}

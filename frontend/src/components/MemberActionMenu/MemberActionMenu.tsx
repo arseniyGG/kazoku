@@ -5,12 +5,11 @@ import { MemberData } from "../../lib/family-layout";
 import Presence from "../shared/Presence";
 import presenceStyles from "../shared/Presence.module.css";
 import styles from "./MemberActionMenu.module.css";
-
-type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "сын" | "дочь" | "жена" | "муж";
+import { RelativeRole } from "../../lib/relative-eligibility";
 
 type MemberActionMenuProps = {
     member: MemberData;
-    existingParentGenders: MemberData["gender"][];
+    availableRoles: RelativeRole[];
     position: { x: number; y: number };
     relativeMenuOpen: boolean;
     onToggleRelativeMenu: () => void;
@@ -21,7 +20,7 @@ type MemberActionMenuProps = {
     onClose: () => void;
 };
 
-const relativeRoles = [
+const relativeRoles: Array<[RelativeRole, string]> = [
     ["отец", "Отец"],
     ["мать", "Мать"],
     ["брат", "Брат"],
@@ -34,7 +33,7 @@ const relativeRoles = [
 
 export default function MemberActionMenu({
     member,
-    existingParentGenders,
+    availableRoles,
     position,
     relativeMenuOpen,
     onToggleRelativeMenu,
@@ -54,12 +53,7 @@ export default function MemberActionMenu({
         return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
     }, [onClose]);
 
-    const visibleRoles = relativeRoles.filter(([role]) =>
-        (role !== "отец" || !existingParentGenders.includes("male")) &&
-        (role !== "мать" || !existingParentGenders.includes("female")) &&
-        (role !== "жена" && role !== "муж" ||
-            (member.gender === "male" ? role === "жена" : role === "муж")),
-    );
+    const visibleRoles = relativeRoles.filter(([role]) => availableRoles.includes(role));
     const availableParentRoleCount = visibleRoles.filter(
         ([role]) => role === "отец" || role === "мать",
     ).length;

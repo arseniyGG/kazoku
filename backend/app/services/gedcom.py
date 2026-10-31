@@ -50,6 +50,9 @@ def parse_gedcom(content: str) -> tuple[dict[str, dict], dict[str, dict]]:
                     "name": "Unknown",
                     "gender": "male",
                     "birth_date": None,
+                    "death_date": None,
+                    "is_alive": True,
+                    "siblings": [],
                 }
             elif "FAM" in current_type:
                 families[current] = {
@@ -74,6 +77,13 @@ def parse_gedcom(content: str) -> tuple[dict[str, dict], dict[str, dict]]:
                 person["gender"] = "female" if value.upper() == "F" else "male"
             elif tag == "DATE" and last_tag == "BIRT":
                 person["birth_date"] = gedcom_date(value)
+            elif tag == "DATE" and last_tag == "DEAT":
+                person["death_date"] = gedcom_date(value)
+                person["is_alive"] = False
+            elif tag == "DEAT":
+                person["is_alive"] = True if value.upper() == "N" else False
+            elif tag == "_SIBL":
+                person["siblings"].append(value)
         elif current in families:
             family = families[current]
             if tag == "HUSB":

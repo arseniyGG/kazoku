@@ -8,22 +8,19 @@ const TRANSITION_DURATION = 180;
 type PresenceProps = {
     show: boolean;
     className: string;
-    identity?: string;
     children: ReactNode;
 };
 
-export default function Presence({ show, className, identity, children }: PresenceProps) {
+export default function Presence({ show, className, children }: PresenceProps) {
     const [isMounted, setIsMounted] = useState(show);
     const [isVisible, setIsVisible] = useState(false);
     const [wasShown, setWasShown] = useState(show);
     const [retainedChildren, setRetainedChildren] = useState(children);
-    const [retainedIdentity, setRetainedIdentity] = useState(identity);
 
-    if (show && (!wasShown || identity !== retainedIdentity)) {
+    if (show && !wasShown) {
         setWasShown(true);
         setIsMounted(true);
         setRetainedChildren(children);
-        setRetainedIdentity(identity);
     }
 
     useEffect(() => {
@@ -57,7 +54,7 @@ export default function Presence({ show, className, identity, children }: Presen
             aria-hidden={!isVisible}
             inert={!isVisible}
         >
-            {retainedChildren}
+            {show ? children : retainedChildren}
         </div>
     );
 }

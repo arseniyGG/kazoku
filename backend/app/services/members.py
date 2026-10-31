@@ -10,6 +10,8 @@ def serialize_member(member: MemberORM) -> dict:
         "label": member.name,
         "gender": member.gender,
         "birth_date": member.birth_date,
+        "is_alive": member.is_alive,
+        "death_date": member.death_date,
         "biography": member.biography,
         "photo_url": photo_url,
     }

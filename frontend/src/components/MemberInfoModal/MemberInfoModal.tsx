@@ -106,6 +106,16 @@ export default function MemberInfoModal({
                                 <Calendar size={14} />
                                 <span>Дата рождения: {member.birth_date || "Не указана"}</span>
                             </div>
+                            <div className={styles.viewMeta}>
+                                <span>
+                                    Статус: {member.is_alive === false ? "умер(ла)" : "жив(а)"}
+                                </span>
+                            </div>
+                            {member.is_alive === false && (
+                                <div className={styles.viewMeta}>
+                                    <span>Дата смерти: {member.death_date || "не указана"}</span>
+                                </div>
+                            )}
                         </div>
                     </div>
                     {photoError && (

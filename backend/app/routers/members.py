@@ -11,7 +11,12 @@ from ..database import get_db
 from ..models import MemberORM, RelationshipORM, UserORM
 from ..security import get_current_user, tree_owner_id
 from ..services.members import serialize_member
-from ..services.validation import validate_birth_date, validate_name
+from ..services.validation import (
+    validate_birth_date,
+    validate_death_date,
+    validate_name,
+    validate_relationship_ages,
+)
 
 router = APIRouter(prefix="/api", tags=["members"])
 
@@ -22,6 +27,8 @@ async def create_member(
     label: str = Form(...),
     gender: str = Form(...),
     birth_date: Optional[str] = Form(None),
+    is_alive: bool = Form(True),
+    death_date: Optional[str] = Form(None),
     biography: Optional[str] = Form(None),
     photo: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db),
@@ -32,6 +39,9 @@ async def create_member(
     if normalized_gender not in {"male", "female"}:
         raise HTTPException(status_code=400, detail="Пол должен быть male или female")
     validated_birth_date = validate_birth_date(birth_date)
+    validated_death_date = (
+        validate_death_date(death_date, validated_birth_date) if not is_alive else None
+    )
 
     photo_url = None
     if photo and photo.filename:
@@ -48,6 +58,8 @@ async def create_member(
         name=validated_name,
         gender=normalized_gender,
         birth_date=validated_birth_date,
+        is_alive=is_alive,
+        death_date=validated_death_date,
         biography=(biography.strip()[:500] if biography else None),
         photo_url=photo_url,
         owner_id=await tree_owner_id(user, db, request),
@@ -63,6 +75,10 @@ async def update_member(
     member_id: int,
     request: Request,
     label: Optional[str] = Form(None),
+    gender: Optional[str] = Form(None),
+    birth_date: Optional[str] = Form(None),
+    is_alive: Optional[bool] = Form(None),
+    death_date: Optional[str] = Form(None),
     biography: Optional[str] = Form(None),
     photo: Optional[UploadFile] = File(None),
     remove_photo: bool = Form(False),
@@ -77,6 +93,74 @@ async def update_member(
         member.biography = biography.strip()[:500] if biography.strip() else None
     if label is not None:
         member.name = validate_name(label)
+    if gender is not None:
+        normalized_gender = gender.strip().lower()
+        if normalized_gender not in {"male", "female"}:
+            raise HTTPException(
+                status_code=400, detail="Пол должен быть male или female"
+            )
+        member.gender = normalized_gender
+    if birth_date is not None:
+        validated_birth_date = validate_birth_date(birth_date)
+        relationships = (
+            await db.execute(
+                select(RelationshipORM).where(
+                    (
+                        (RelationshipORM.parent_id == member_id)
+                        | (RelationshipORM.child_id == member_id)
+                    )
+                )
+            )
+        ).scalars().all()
+        for relationship in relationships:
+            if relationship.type == "parent-child":
+                other = await db.get(
+                    MemberORM,
+                    relationship.child_id
+                    if relationship.parent_id == member_id
+                    else relationship.parent_id,
+                )
+                if not other:
+                    continue
+                parent_birth = (
+                    validated_birth_date
+                    if relationship.parent_id == member_id
+                    else other.birth_date
+                )
+                child_birth = (
+                    other.birth_date
+                    if relationship.parent_id == member_id
+                    else validated_birth_date
+                )
+                validate_relationship_ages(
+                    "parent-child", parent_birth, child_birth
+                )
+            elif relationship.type == "sibling":
+                other = await db.get(
+                    MemberORM,
+                    relationship.child_id
+                    if relationship.parent_id == member_id
+                    else relationship.parent_id,
+                )
+                if other:
+                    validate_relationship_ages(
+                        "sibling", validated_birth_date, other.birth_date
+                    )
+        member.birth_date = validated_birth_date
+    if is_alive is not None:
+        member.is_alive = is_alive
+        member.death_date = (
+            validate_death_date(death_date, member.birth_date)
+            if not is_alive and death_date
+            else None
+        )
+    elif death_date is not None:
+        if member.is_alive:
+            raise HTTPException(
+                status_code=400,
+                detail="Дата смерти допустима только для умершего человека",
+            )
+        member.death_date = validate_death_date(death_date, member.birth_date)
 
     if remove_photo and member.photo_url:
         file_path = os.path.join(os.getcwd(), member.photo_url.lstrip("/"))
