@@ -1,0 +1,50 @@
+.presence {
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition: opacity 180ms ease, transform 180ms ease;
+  pointer-events: none;
+}
+
+.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+.menu {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.menu > * {
+  pointer-events: auto;
+}
+
+.dropMenu {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.dropMenu > * {
+  pointer-events: auto;
+}
+
+.inline {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presence {
+    transition-duration: 1ms;
+  }
+}

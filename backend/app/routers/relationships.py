@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import MemberORM, RelationshipORM, UserORM
 from ..security import get_current_user, tree_owner_id
+from ..services.validation import validate_birth_date
 
 router = APIRouter(prefix="/api/relationships", tags=["relationships"])
 
@@ -15,12 +16,21 @@ async def create_relationship(
     parent_id: int = Query(...),
     child_id: int = Query(...),
     type: str = Query("parent-child"),
+    marriage_date: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: UserORM = Depends(get_current_user),
 ):
     relationship_type = type.lower().strip()
     if relationship_type not in {"parent-child", "spouse"}:
         raise HTTPException(status_code=400, detail="Unsupported relationship type")
+    if marriage_date and relationship_type != "spouse":
+        raise HTTPException(
+            status_code=400,
+            detail="Дата свадьбы допустима только для связи супругов",
+        )
+    validated_marriage_date = (
+        validate_birth_date(marriage_date) if marriage_date else None
+    )
 
     if parent_id == child_id:
         raise HTTPException(
@@ -69,7 +79,11 @@ async def create_relationship(
             RelationshipORM.type == relationship_type,
         )
     )
-    if existing.scalars().first():
+    existing_relationship = existing.scalars().first()
+    if existing_relationship:
+        if relationship_type == "spouse" and validated_marriage_date:
+            existing_relationship.marriage_date = validated_marriage_date
+            await db.commit()
         if relationship_type == "parent-child":
             parents_result = await db.execute(
                 select(RelationshipORM).where(
@@ -134,6 +148,7 @@ async def create_relationship(
         parent_id=parent_id,
         child_id=child_id,
         type=relationship_type,
+        marriage_date=validated_marriage_date,
     )
     db.add(rel)
     if relationship_type == "parent-child":

@@ -124,9 +124,68 @@
   gap: 6px;
 }
 
+.photoPicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.photoPreview {
+  border: 1px solid #475569;
+  border-radius: 9px;
+  object-fit: cover;
+}
+
+.fileButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #4f46e5;
+  border-radius: 9px;
+  background: #312e81;
+  color: #e0e7ff;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 160ms ease, border-color 160ms ease,
+    color 160ms ease, transform 160ms ease;
+}
+
+.fileButton:hover {
+  border-color: #818cf8;
+  background: #4338ca;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
 .fileInput {
-  width: 100%;
-  color: #cbd5e1;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.photoPicker:focus-within .fileButton {
+  outline: 2px solid #818cf8;
+  outline-offset: 3px;
+}
+
+.fileName {
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+}
+
+.fileButton:focus-within {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
 }
 
 .submitBtn {
@@ -167,6 +226,22 @@
 
 :global([data-theme="light"]) .memberPickerMeta,
 :global([data-theme="light"]) .memberPickerEmpty {
+  color: #64748b;
+}
+
+:global([data-theme="light"]) .fileButton {
+  border-color: #a5b4fc;
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+:global([data-theme="light"]) .fileButton:hover {
+  border-color: #6366f1;
+  background: #e0e7ff;
+  color: #312e81;
+}
+
+:global([data-theme="light"]) .fileName {
   color: #64748b;
 }
 

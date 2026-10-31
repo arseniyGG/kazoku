@@ -9,3 +9,17 @@
   outline: none !important;
   box-shadow: none !important;
 }
+
+.relationshipPath {
+  transition: filter 160ms ease;
+}
+
+.relationshipPathHovered {
+  filter: brightness(1.8) drop-shadow(0 0 4px rgba(255, 255, 255, 0.75));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .relationshipPath {
+    transition-duration: 1ms;
+  }
+}

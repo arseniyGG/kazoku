@@ -29,6 +29,11 @@ async def lifespan(_: FastAPI):
                 )
                 await conn.execute(
                     text(
+                        "ALTER TABLE relationships ADD COLUMN IF NOT EXISTS marriage_date VARCHAR(20)"
+                    )
+                )
+                await conn.execute(
+                    text(
                         """
                         CREATE TABLE IF NOT EXISTS shared_access (
                             id SERIAL PRIMARY KEY,

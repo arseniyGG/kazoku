@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { MemberData } from "../../lib/family-layout";
+import Presence from "../shared/Presence";
+import presenceStyles from "../shared/Presence.module.css";
 import styles from "./MemberActionMenu.module.css";
 
 type RelativeRole = "отец" | "мать" | "брат" | "сестра" | "сын" | "дочь" | "жена" | "муж";
@@ -15,6 +18,7 @@ type MemberActionMenuProps = {
     onInfo: () => void;
     onEdit: () => void;
     onDelete: () => void;
+    onClose: () => void;
 };
 
 const relativeRoles = [
@@ -38,7 +42,18 @@ export default function MemberActionMenu({
     onInfo,
     onEdit,
     onDelete,
+    onClose,
 }: MemberActionMenuProps) {
+    const menuRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const closeOnOutsidePointer = (event: PointerEvent) => {
+            if (!menuRef.current?.contains(event.target as Node)) onClose();
+        };
+        document.addEventListener("pointerdown", closeOnOutsidePointer);
+        return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+    }, [onClose]);
+
     const visibleRoles = relativeRoles.filter(([role]) =>
         (role !== "отец" || !existingParentGenders.includes("male")) &&
         (role !== "мать" || !existingParentGenders.includes("female")) &&
@@ -51,6 +66,7 @@ export default function MemberActionMenu({
 
     return (
         <div
+            ref={menuRef}
             className={styles.actionMenu}
             role="menu"
             aria-label={`Действия для ${member.label}`}
@@ -61,6 +77,10 @@ export default function MemberActionMenu({
             <button className={styles.actionMenuItem} type="button" onClick={onToggleRelativeMenu}>
                 Добавить родственника
             </button>
+            <Presence
+                show={relativeMenuOpen}
+                className={presenceStyles.inline}
+            >
             {relativeMenuOpen && (
                 <div className={styles.actionMenuRoles} role="group" aria-label="Роль родственника">
                     <span className={styles.actionMenuSubmenuTitle}>Роль родственника</span>
@@ -82,6 +102,7 @@ export default function MemberActionMenu({
                     ))}
                 </div>
             )}
+            </Presence>
             <button className={styles.actionMenuItem} type="button" onClick={onInfo}>Информация</button>
             <button className={styles.actionMenuItem} type="button" onClick={onEdit}>Редактировать</button>
             <button className={`${styles.actionMenuItem} ${styles.actionMenuDanger}`} type="button" onClick={onDelete}>Удалить</button>

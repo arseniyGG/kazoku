@@ -1,12 +1,13 @@
 .overlay {
   position: fixed;
   inset: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
   background: rgba(2, 6, 23, 0.72);
-  z-index: 30;
+  animation: overlayIn 180ms ease-out both;
 }
 
 .modal,
@@ -17,6 +18,17 @@
   border-radius: 16px;
   background: #111827;
   box-shadow: 0 30px 60px rgba(15, 23, 42, 0.2);
+  animation: modalIn 180ms ease-out both;
+}
+
+@keyframes overlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .modal {
@@ -221,4 +233,13 @@
 
 :global([data-theme="light"]) .deleteWarning {
   color: #b91c1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .modal,
+  .modalSmall,
+  .deleteModal {
+    animation-duration: 1ms;
+  }
 }

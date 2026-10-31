@@ -16,6 +16,21 @@ def gedcom_date(value: Optional[str]) -> Optional[str]:
     return parts[-1] if parts[-1].isdigit() and len(parts[-1]) == 4 else None
 
 
+def to_gedcom_date(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return None
+    match = re.fullmatch(r"(\d{2})\.(\d{2})\.(\d{4})", value.strip())
+    if not match:
+        return None
+    months = {
+        "01": "JAN", "02": "FEB", "03": "MAR", "04": "APR",
+        "05": "MAY", "06": "JUN", "07": "JUL", "08": "AUG",
+        "09": "SEP", "10": "OCT", "11": "NOV", "12": "DEC",
+    }
+    month = months.get(match[2])
+    return f"{int(match[1])} {month} {match[3]}" if month else None
+
+
 def parse_gedcom(content: str) -> tuple[dict[str, dict], dict[str, dict]]:
     individuals: dict[str, dict] = {}
     families: dict[str, dict] = {}
@@ -37,7 +52,12 @@ def parse_gedcom(content: str) -> tuple[dict[str, dict], dict[str, dict]]:
                     "birth_date": None,
                 }
             elif "FAM" in current_type:
-                families[current] = {"husb": None, "wife": None, "chil": []}
+                families[current] = {
+                    "husb": None,
+                    "wife": None,
+                    "chil": [],
+                    "marriage_date": None,
+                }
             last_tag = None
             continue
         if not current or not parts[1].strip():
@@ -62,5 +82,7 @@ def parse_gedcom(content: str) -> tuple[dict[str, dict], dict[str, dict]]:
                 family["wife"] = value
             elif tag == "CHIL":
                 family["chil"].append(value)
+            elif tag == "DATE" and last_tag == "MARR":
+                family["marriage_date"] = gedcom_date(value)
         last_tag = tag
     return individuals, families

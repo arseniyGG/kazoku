@@ -14,6 +14,8 @@ import MemberInfoModal from "../components/MemberInfoModal/MemberInfoModal";
 import MemberFormModal from "../components/MemberFormModal/MemberFormModal";
 import CollaborationModal from "../components/CollaborationModal/CollaborationModal";
 import ui from "../components/shared/Modal.module.css";
+import Presence from "../components/shared/Presence";
+import presenceStyles from "../components/shared/Presence.module.css";
 
 import {
     MemberData,
@@ -74,6 +76,7 @@ export default function Home() {
     const [relativeMenuOpen, setRelativeMenuOpen] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<MemberData | null>(null);
     const [clearTreeConfirmOpen, setClearTreeConfirmOpen] = useState(false);
+    const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
     const [newName, setNewName] = useState("");
     const [newSurname, setNewSurname] = useState("");
@@ -84,6 +87,7 @@ export default function Home() {
     const [yearDate, setYearDate] = useState("");
     const [biography, setBiography] = useState("");
     const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [weddingDate, setWeddingDate] = useState("");
     const [errorToast, setErrorToast] = useState<{
         id: number;
         message: string;
@@ -317,6 +321,11 @@ export default function Home() {
     };
 
     const logout = () => {
+        setLogoutConfirmOpen(true);
+    };
+
+    const confirmLogout = () => {
+        setLogoutConfirmOpen(false);
         clearErrors();
         setInviteStatus("");
         fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" })
@@ -339,6 +348,7 @@ export default function Home() {
         setInviteOpen(false);
         setDeleteTarget(null);
         setClearTreeConfirmOpen(false);
+        setLogoutConfirmOpen(false);
     };
 
     const exportGedcom = async () => {
@@ -573,7 +583,12 @@ export default function Home() {
         setIsModalOpen(true);
     };
 
-    const createRelativeLinks = async (relativeMemberId: string, role: RelativeRole, targetId: string) => {
+    const createRelativeLinks = async (
+        relativeMemberId: string,
+        role: RelativeRole,
+        targetId: string,
+        marriageDate = weddingDate,
+    ) => {
         if (relativeMemberId === targetId) {
             throw new Error("Нельзя добавить человека родственником самому себе.");
         }
@@ -629,6 +644,12 @@ export default function Home() {
                 child_id: childId,
                 type,
             });
+            if (type === "spouse" && marriageDate) {
+                query.set(
+                    "marriage_date",
+                    `${marriageDate.slice(8, 10)}.${marriageDate.slice(5, 7)}.${marriageDate.slice(0, 4)}`,
+                );
+            }
             const response = await fetch(`${API_BASE}/api/relationships?${query}`, {
                 method: "POST",
                 credentials: "include",
@@ -649,7 +670,7 @@ export default function Home() {
         if (!relativeRole || !relativeTargetId) return;
         clearErrors();
         try {
-            await createRelativeLinks(memberId, relativeRole, relativeTargetId);
+            await createRelativeLinks(memberId, relativeRole, relativeTargetId, weddingDate);
             setIsModalOpen(false);
             setRelativeRole(null);
             setRelativeTargetId("");
@@ -716,7 +737,7 @@ export default function Home() {
                 if (res.ok) {
                     const createdMember: MemberData = await res.json();
                     if (relativeRole && relativeTargetId) {
-                        await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId);
+                        await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId, weddingDate);
                     }
                     resetForm();
                     setIsModalOpen(false);
@@ -781,7 +802,7 @@ export default function Home() {
             if (res.ok) {
                 const createdMember: MemberData = await res.json();
                 if (relativeRole && relativeTargetId) {
-                    await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId);
+                    await createRelativeLinks(createdMember.id, relativeRole, relativeTargetId, weddingDate);
                 }
                 resetForm();
                 setIsModalOpen(false);
@@ -809,6 +830,7 @@ export default function Home() {
         setYearDate("");
         setBiography("");
         setPhotoFile(null);
+        setWeddingDate("");
         clearErrors();
         setEditingMemberId(null);
         setExistingPhotoUrl(null);
@@ -993,6 +1015,10 @@ export default function Home() {
                 )}
             </div>
 
+            <Presence
+                show={Boolean(selectedNodeData)}
+                className={presenceStyles.menu}
+            >
             {selectedNodeData && (
                 <MemberActionMenu
                     member={selectedNodeData}
@@ -1019,21 +1045,54 @@ export default function Home() {
                         setSelectedNodeData(null);
                     }}
                     onEdit={() => handleEditMember(selectedNodeData)}
+                    onClose={() => {
+                        setSelectedNodeData(null);
+                        setRelativeMenuOpen(false);
+                    }}
                     onDelete={() => {
                         setDeleteTarget(selectedNodeData);
                         setSelectedNodeData(null);
                     }}
                 />
             )}
+            </Presence>
 
+            <Presence
+                show={Boolean(infoMember)}
+                className={presenceStyles.modal}
+            >
             {infoMember && (
                 <MemberInfoModal
                     member={infoMember}
                     connections={getMemberConnections(infoMember.id)}
                     onClose={() => setInfoMember(null)}
                     onOverlayClick={closeTransientUi}
+                    onPhotoChange={async (file) => {
+                        const formData = new FormData();
+                        formData.append("photo", file);
+                        const response = await fetch(
+                            `${API_BASE}/api/members/${infoMember.id}`,
+                            {
+                                method: "PUT",
+                                body: formData,
+                                credentials: "include",
+                            },
+                        );
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                            throw new Error(data.detail || "Не удалось изменить фотографию.");
+                        }
+                        const updatedMember: MemberData = data;
+                        setInfoMember(updatedMember);
+                        await fetchAndRender();
+                    }}
                 />
             )}
+            </Presence>
+            <Presence
+                show={isModalOpen}
+                className={presenceStyles.modal}
+            >
             {isModalOpen && (
                 <MemberFormModal
                     editingMemberId={editingMemberId}
@@ -1049,6 +1108,9 @@ export default function Home() {
                     exactDate={exactDate}
                     yearDate={yearDate}
                     biography={biography}
+                    photoFile={photoFile}
+                    existingPhotoUrl={existingPhotoUrl}
+                    weddingDate={weddingDate}
                     onSubmit={handleCreateMember}
                     onSelectExistingMember={handleSelectExistingMember}
                     onExistingMemberChange={setSelectedExistingMemberId}
@@ -1063,8 +1125,14 @@ export default function Home() {
                     onYearDateChange={setYearDate}
                     onBiographyChange={setBiography}
                     onPhotoChange={setPhotoFile}
+                    onWeddingDateChange={setWeddingDate}
                 />
             )}
+            </Presence>
+            <Presence
+                show={Boolean(deleteTarget)}
+                className={presenceStyles.modal}
+            >
             {deleteTarget && (
                 <div className={ui.overlay} onClick={closeTransientUi}>
                     <div className={ui.deleteModal} role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
@@ -1105,7 +1173,12 @@ export default function Home() {
                     </div>
                 </div>
             )}
+            </Presence>
 
+            <Presence
+                show={clearTreeConfirmOpen}
+                className={presenceStyles.modal}
+            >
             {clearTreeConfirmOpen && (
                 <div className={ui.overlay} onClick={() => setClearTreeConfirmOpen(false)}>
                     <div className={ui.deleteModal} role="dialog" aria-modal="true" aria-labelledby="clear-tree-title" onClick={(event) => event.stopPropagation()}>
@@ -1130,7 +1203,12 @@ export default function Home() {
                     </div>
                 </div>
             )}
+            </Presence>
 
+            <Presence
+                show={inviteOpen}
+                className={presenceStyles.modal}
+            >
             {inviteOpen && (
                 <CollaborationModal
                     collaborators={collaborators}
@@ -1145,6 +1223,35 @@ export default function Home() {
                     onDisable={() => void disableCollaboration()}
                 />
             )}
+            </Presence>
+            <Presence
+                show={logoutConfirmOpen}
+                className={presenceStyles.modal}
+            >
+            {logoutConfirmOpen && (
+                <div className={ui.overlay} onClick={() => setLogoutConfirmOpen(false)}>
+                    <div className={ui.deleteModal} role="dialog" aria-modal="true" aria-labelledby="logout-title" onClick={(event) => event.stopPropagation()}>
+                        <div className={ui.modalHeader}>
+                            <h2 className={ui.modalTitle} id="logout-title">Выйти из аккаунта?</h2>
+                            <button className={ui.closeBtn} type="button" onClick={() => setLogoutConfirmOpen(false)} aria-label="Закрыть">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className={ui.deleteBody}>
+                            <p>Вы действительно хотите завершить сеанс?</p>
+                            <div className={ui.deleteActions}>
+                                <button className={styles.btnSecondary} type="button" onClick={() => setLogoutConfirmOpen(false)}>
+                                    Отмена
+                                </button>
+                                <button className={ui.deleteButton} type="button" onClick={confirmLogout}>
+                                    Выйти
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+            </Presence>
         </div>
     );
 }

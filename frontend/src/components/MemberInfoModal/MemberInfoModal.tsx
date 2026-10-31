@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { Calendar, FileText, Link2, User, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Calendar, Camera, FileText, Link2, User, X } from "lucide-react";
 import { normalizeUrl } from "../../lib/api";
 import { MemberData } from "../../lib/family-layout";
 import styles from "./MemberInfoModal.module.css";
@@ -12,6 +13,7 @@ type MemberInfoModalProps = {
     connections: Array<{ role: string; member: MemberData }>;
     onClose: () => void;
     onOverlayClick: () => void;
+    onPhotoChange: (file: File) => Promise<void>;
 };
 
 export default function MemberInfoModal({
@@ -19,9 +21,36 @@ export default function MemberInfoModal({
     connections,
     onClose,
     onOverlayClick,
+    onPhotoChange,
 }: MemberInfoModalProps) {
     const photoSrc = normalizeUrl(member.photo_url);
     const isMale = member.gender === "male";
+    const photoInputRef = useRef<HTMLInputElement | null>(null);
+    const [photoBusy, setPhotoBusy] = useState(false);
+    const [photoError, setPhotoError] = useState("");
+
+    const handlePhotoChange = async (file: File | undefined) => {
+        if (!file) return;
+        if (!file.type.startsWith("image/")) {
+            setPhotoError("Выберите файл изображения.");
+            return;
+        }
+
+        setPhotoBusy(true);
+        setPhotoError("");
+        try {
+            await onPhotoChange(file);
+        } catch (error) {
+            setPhotoError(
+                error instanceof Error
+                    ? error.message
+                    : "Не удалось изменить фотографию.",
+            );
+        } finally {
+            setPhotoBusy(false);
+            if (photoInputRef.current) photoInputRef.current.value = "";
+        }
+    };
 
     return (
         <div className={ui.overlay} onClick={onOverlayClick}>
@@ -34,14 +63,43 @@ export default function MemberInfoModal({
                 </div>
                 <div className={styles.viewCardBody}>
                     <div className={styles.viewRow}>
-                        {photoSrc ? (
-                            <Image src={photoSrc} alt="" width={80} height={80} unoptimized className={styles.viewPhoto}
-                                onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                        ) : (
-                            <div className={`${styles.viewAvatar} ${isMale ? styles.viewAvatarMale : styles.viewAvatarFemale}`}>
-                                <User size={36} />
-                            </div>
-                        )}
+                        <div className={styles.photoControl}>
+                            <input
+                                ref={photoInputRef}
+                                type="file"
+                                accept="image/*"
+                                className={styles.hiddenPhotoInput}
+                                aria-label="Выбрать новую фотографию"
+                                onChange={(event) => void handlePhotoChange(event.target.files?.[0])}
+                            />
+                            <button
+                                className={styles.photoButton}
+                                type="button"
+                                disabled={photoBusy}
+                                onClick={() => photoInputRef.current?.click()}
+                                aria-label={photoBusy ? "Загрузка фотографии" : "Изменить фотографию"}
+                                title="Нажмите, чтобы изменить фотографию"
+                            >
+                                {photoSrc ? (
+                                    <Image
+                                        src={photoSrc}
+                                        alt=""
+                                        width={80}
+                                        height={80}
+                                        unoptimized
+                                        className={styles.viewPhoto}
+                                        onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                    />
+                                ) : (
+                                    <span className={`${styles.viewAvatar} ${isMale ? styles.viewAvatarMale : styles.viewAvatarFemale}`}>
+                                        <User size={36} />
+                                    </span>
+                                )}
+                                <span className={styles.photoOverlay} aria-hidden="true">
+                                    <Camera size={19} />
+                                </span>
+                            </button>
+                        </div>
                         <div>
                             <h3 className={styles.viewName}>{member.label}</h3>
                             <div className={styles.viewMeta}>
@@ -50,6 +108,9 @@ export default function MemberInfoModal({
                             </div>
                         </div>
                     </div>
+                    {photoError && (
+                        <p className={styles.photoError} role="alert">{photoError}</p>
+                    )}
                     <div>
                         <div className={ui.viewSectionTitle}>
                             <FileText size={14} />

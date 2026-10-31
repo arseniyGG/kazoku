@@ -14,6 +14,10 @@ import {
     computeLayout,
     findCouples,
 } from "../../lib/family-layout";
+import {
+    formatDaysUntil,
+    getUpcomingFamilyEvent,
+} from "../../lib/family-events";
 import styles from "./FamilyGraph.module.css";
 
 type LineSettings = {
@@ -332,7 +336,24 @@ export default function FamilyGraph({
                 }
                 path.setAttribute("stroke-linecap", "round");
                 path.setAttribute("stroke-linejoin", "miter");
+                path.classList.add(styles.relationshipPath);
                 g.appendChild(path);
+
+                const hitArea = document.createElementNS(svgNS, "path");
+                hitArea.setAttribute("d", pathData);
+                hitArea.setAttribute("fill", "none");
+                hitArea.setAttribute("stroke", "transparent");
+                hitArea.setAttribute("stroke-width", String(Math.max(width + 12, 16)));
+                hitArea.setAttribute("stroke-linecap", "round");
+                hitArea.style.pointerEvents = "stroke";
+                hitArea.style.cursor = "pointer";
+                hitArea.addEventListener("mouseenter", () => {
+                    path.classList.add(styles.relationshipPathHovered);
+                });
+                hitArea.addEventListener("mouseleave", () => {
+                    path.classList.remove(styles.relationshipPathHovered);
+                });
+                g.appendChild(hitArea);
             };
 
             const orthogonalPath = (points: GraphPosition[]) => {
@@ -1213,6 +1234,48 @@ export default function FamilyGraph({
                     birth.setAttribute("font-family", "Segoe UI, sans-serif");
                     birth.textContent = member.birth_date;
                     g.appendChild(birth);
+                }
+
+                const upcomingEvent = getUpcomingFamilyEvent(
+                    member.id,
+                    member.birth_date,
+                    edgesRaw,
+                );
+                if (upcomingEvent) {
+                    const eventBadge = document.createElementNS(svgNS, "g");
+                    eventBadge.setAttribute(
+                        "transform",
+                        `translate(${left + NODE_W - 19}, ${top + 19})`,
+                    );
+                    eventBadge.style.pointerEvents = "none";
+
+                    const title = document.createElementNS(svgNS, "title");
+                    const eventName =
+                        upcomingEvent.kind === "birthday"
+                            ? "День рождения"
+                            : "Годовщина свадьбы";
+                    title.textContent = `${eventName}: ${formatDaysUntil(upcomingEvent.daysUntil)}`;
+                    eventBadge.appendChild(title);
+
+                    const badgeBackground = document.createElementNS(svgNS, "circle");
+                    badgeBackground.setAttribute("r", "11");
+                    badgeBackground.setAttribute(
+                        "fill",
+                        upcomingEvent.kind === "birthday" ? "#be185d" : "#7c3aed",
+                    );
+                    badgeBackground.setAttribute("stroke", isDarkTheme ? "#172338" : "#f8fafc");
+                    badgeBackground.setAttribute("stroke-width", "2");
+                    eventBadge.appendChild(badgeBackground);
+
+                    const icon = document.createElementNS(svgNS, "text");
+                    icon.setAttribute("text-anchor", "middle");
+                    icon.setAttribute("dominant-baseline", "central");
+                    icon.setAttribute("font-size", "12");
+                    icon.setAttribute("font-family", "Segoe UI Emoji, sans-serif");
+                    icon.textContent =
+                        upcomingEvent.kind === "birthday" ? "🎂" : "💍";
+                    eventBadge.appendChild(icon);
+                    g.appendChild(eventBadge);
                 }
             });
 

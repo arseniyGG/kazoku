@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Moon, Sun, Trash2 } from "lucide-react";
 import styles from "./AppHeader.module.css";
 import { LineSettings } from "../../lib/line-settings";
+import Presence from "../shared/Presence";
+import presenceStyles from "../shared/Presence.module.css";
 
 type TreeOption = {
     id: number;
@@ -107,6 +109,10 @@ export default function AppHeader({
                         Дерево
                         <ChevronDown size={15} />
                     </button>
+                    <Presence
+                        show={treeMenuOpen}
+                        className={presenceStyles.dropMenu}
+                    >
                     {treeMenuOpen && (
                         <div className={styles.treeMenu} role="menu" aria-label="Действия с деревом">
                             <input
@@ -128,6 +134,10 @@ export default function AppHeader({
                             <button className={styles.treeMenuItem} type="button" onClick={() => onToggleViewMenu()} aria-expanded={viewMenuOpen}>
                                 Вид и линии
                             </button>
+                            <Presence
+                                show={viewMenuOpen}
+                                className={presenceStyles.inline}
+                            >
                             {viewMenuOpen && (
                                 <div className={styles.viewMenuSettings}>
                             <strong>Связь супругов</strong>
@@ -158,6 +168,7 @@ export default function AppHeader({
                             </label>
                                 </div>
                             )}
+                            </Presence>
                             <button
                                 className={styles.treeMenuItem}
                                 type="button"
@@ -174,6 +185,7 @@ export default function AppHeader({
                             </button>
                         </div>
                     )}
+                    </Presence>
                 </div>
                 <button className={styles.themeToggle} type="button" title={isDarkTheme ? "Включить светлую тему" : "Включить тёмную тему"} aria-label={isDarkTheme ? "Включить светлую тему" : "Включить тёмную тему"} onClick={onToggleTheme}>
                     {isDarkTheme ? <Sun size={17} /> : <Moon size={17} />}

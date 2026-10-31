@@ -30,11 +30,47 @@
   gap: 16px;
 }
 
+.photoControl {
+  position: relative;
+  flex: 0 0 80px;
+}
+
+.hiddenPhotoInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.photoButton {
+  position: relative;
+  display: block;
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.photoButton:focus-visible {
+  outline: 3px solid #818cf8;
+  outline-offset: 3px;
+}
+
+.photoButton:disabled {
+  cursor: progress;
+}
+
 .viewPhoto,
 .viewAvatar {
   width: 80px;
   height: 80px;
-  flex: 0 0 80px;
   border-radius: 14px;
   object-fit: cover;
 }
@@ -54,6 +90,29 @@
 .viewAvatarFemale {
   background: #4a1f40;
   color: #f9a8d4;
+}
+
+.photoOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.62);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.photoButton:hover .photoOverlay,
+.photoButton:focus-visible .photoOverlay {
+  opacity: 1;
+}
+
+.photoError {
+  margin: -8px 0 0;
+  color: #fda4af;
+  font-size: 0.85rem;
 }
 
 .viewName {
@@ -97,4 +156,14 @@
 
 :global([data-theme="light"]) .viewName {
   color: #1e293b;
+}
+
+:global([data-theme="light"]) .photoError {
+  color: #b91c1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photoOverlay {
+    transition-duration: 1ms;
+  }
 }

@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X } from "lucide-react";
+import Image from "next/image";
+import { Upload, X } from "lucide-react";
+import { normalizeUrl } from "../../lib/api";
 import { MemberData } from "../../lib/family-layout";
 import styles from "./MemberFormModal.module.css";
 import ui from "../shared/Modal.module.css";
@@ -20,6 +22,9 @@ type MemberFormModalProps = {
     exactDate: string;
     yearDate: string;
     biography: string;
+    photoFile: File | null;
+    existingPhotoUrl: string | null;
+    weddingDate: string;
     onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
     onSelectExistingMember: (memberId: string) => void;
     onExistingMemberChange: (memberId: string) => void;
@@ -33,6 +38,7 @@ type MemberFormModalProps = {
     onYearDateChange: (value: string) => void;
     onBiographyChange: (value: string) => void;
     onPhotoChange: (file: File | null) => void;
+    onWeddingDateChange: (value: string) => void;
     onOverlayClick: () => void;
 };
 
@@ -40,9 +46,10 @@ export default function MemberFormModal(props: MemberFormModalProps) {
     const {
         editingMemberId, relativeRole, newSurname, newName, newPatronymic,
         relativeTargetId, members, selectedExistingMemberId, newGender, dateType, exactDate, yearDate, biography,
+        photoFile, existingPhotoUrl, weddingDate,
         onSubmit, onSelectExistingMember, onExistingMemberChange, onClose,
         onSurnameChange, onNameChange, onPatronymicChange, onGenderChange, onDateTypeChange,
-        onExactDateChange, onYearDateChange, onBiographyChange, onPhotoChange, onOverlayClick,
+        onExactDateChange, onYearDateChange, onBiographyChange, onPhotoChange, onWeddingDateChange, onOverlayClick,
     } = props;
     const [activeTab, setActiveTab] = useState<"create" | "list">("create");
     const [search, setSearch] = useState("");
@@ -50,6 +57,7 @@ export default function MemberFormModal(props: MemberFormModalProps) {
         relativeRole === "жена" ? "female" :
         relativeRole === "муж" ? "male" :
         null;
+    const isSpouseRole = relativeRole === "жена" || relativeRole === "муж";
     const eligibleMembers = useMemo(
         () =>
             members.filter(
@@ -98,6 +106,20 @@ export default function MemberFormModal(props: MemberFormModalProps) {
                             >
                                 Список родственников
                             </button>
+                        </div>
+                    )}
+                    {!editingMemberId && isSpouseRole && (
+                        <div className={ui.field}>
+                            <label className={ui.label} htmlFor="wedding-date">
+                                Дата свадьбы (необязательно)
+                            </label>
+                            <input
+                                id="wedding-date"
+                                type="date"
+                                value={weddingDate}
+                                onChange={(event) => onWeddingDateChange(event.target.value)}
+                                className={ui.input}
+                            />
                         </div>
                     )}
                     {!editingMemberId && relativeRole && activeTab === "list" ? (
@@ -163,7 +185,35 @@ export default function MemberFormModal(props: MemberFormModalProps) {
                             </div>{dateType === "exact" ? <input type="date" value={exactDate} onChange={(event) => onExactDateChange(event.target.value)} className={ui.input} /> : <input type="text" placeholder="Пример: 1945" value={yearDate} onChange={(event) => onYearDateChange(event.target.value.replace(/\D/g, ""))} className={ui.input} />}</div>
                         </>}
                         <div className={ui.field}><label className={ui.label}>Краткое описание / Биография</label><textarea rows={3} placeholder="Любые важные факты, профессия, место рождения (до 500 символов)..." value={biography} onChange={(event) => onBiographyChange(event.target.value)} maxLength={500} className={ui.textarea} /></div>
-                        <div className={ui.field}><label className={ui.label}>Фотография профиля</label><input type="file" accept="image/*" onChange={(event) => onPhotoChange(event.target.files?.[0] || null)} className={styles.fileInput} /></div>
+                        <div className={ui.field}>
+                            <span className={ui.label}>Фотография профиля</span>
+                            <div className={styles.photoPicker}>
+                                {existingPhotoUrl && !photoFile && (
+                                    <Image
+                                        src={normalizeUrl(existingPhotoUrl) ?? existingPhotoUrl}
+                                        alt="Текущая фотография профиля"
+                                        width={42}
+                                        height={42}
+                                        unoptimized
+                                        className={styles.photoPreview}
+                                    />
+                                )}
+                                <label className={styles.fileButton} htmlFor="member-photo">
+                                    <Upload size={16} aria-hidden="true" />
+                                    Выбрать фото
+                                </label>
+                                <input
+                                    id="member-photo"
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(event) => onPhotoChange(event.target.files?.[0] || null)}
+                                    className={styles.fileInput}
+                                />
+                                <span className={styles.fileName}>
+                                    {photoFile?.name ?? (existingPhotoUrl ? "Текущая фотография сохранится" : "Файл не выбран")}
+                                </span>
+                            </div>
+                        </div>
                         <button type="submit" className={styles.submitBtn}>{editingMemberId ? "Сохранить изменения" : "Сохранить родственника"}</button>
                     </form>
                     )}

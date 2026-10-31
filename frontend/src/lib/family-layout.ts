@@ -21,6 +21,7 @@ export type RawEdge = {
     source: string;
     target: string;
     type?: string | null;
+    marriage_date?: string | null;
     animated?: boolean;
     style?: Record<string, unknown>;
 };

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import MemberORM, RelationshipORM, UserORM
 from ..security import get_current_user, tree_owner_id
-from ..services.gedcom import parse_gedcom
+from ..services.gedcom import parse_gedcom, to_gedcom_date
 from ..services.validation import validate_birth_date, validate_name
 
 router = APIRouter(tags=["gedcom"])
@@ -41,14 +41,16 @@ async def export_gedcom(
             lines.extend(["1 BIRT", f"2 DATE {member.birth_date}"])
     spouse_edges = [rel for rel in relationships if rel.type == "spouse"]
     parent_edges = [rel for rel in relationships if rel.type == "parent-child"]
-    families: list[tuple[int | None, int | None, list[int]]] = []
+    families: list[tuple[int | None, int | None, list[int], str | None]] = []
     for rel in spouse_edges:
         children = [
             edge.child_id
             for edge in parent_edges
             if edge.parent_id in {rel.parent_id, rel.child_id}
         ]
-        families.append((rel.parent_id, rel.child_id, sorted(set(children))))
+        families.append(
+            (rel.parent_id, rel.child_id, sorted(set(children)), rel.marriage_date)
+        )
     for index, rel in enumerate(spouse_edges, start=1):
         children = families[index - 1][2]
         first = members_by_id.get(rel.parent_id)
@@ -63,6 +65,9 @@ async def export_gedcom(
         lines.extend(
             [f"0 @F{index}@ FAM", f"1 HUSB @I{husband.id}@", f"1 WIFE @I{wife.id}@"]
         )
+        marriage_date = to_gedcom_date(families[index - 1][3])
+        if marriage_date:
+            lines.extend(["1 MARR", f"2 DATE {marriage_date}"])
         lines.extend(f"1 CHIL @I{child_id}@" for child_id in children)
     lines.append("0 TRLR")
     return "\n".join(lines) + "\n"
@@ -108,6 +113,7 @@ async def import_gedcom(
                         parent_id=husband.id,
                         child_id=wife.id,
                         type="spouse",
+                        marriage_date=validate_birth_date(family.get("marriage_date")),
                     )
                 )
         for child_id in family.get("chil", []):

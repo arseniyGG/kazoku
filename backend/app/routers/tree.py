@@ -112,6 +112,7 @@ async def get_tree(
                 "target": str(rel.child_id),
                 "type": rel.type,
                 "label": rel.type,
+                "marriage_date": rel.marriage_date,
             }
         )
 

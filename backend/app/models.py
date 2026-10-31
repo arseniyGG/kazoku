@@ -51,3 +51,4 @@ class RelationshipORM(Base):
     parent_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"))
     child_id: Mapped[int] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"))
     type: Mapped[str] = mapped_column(String(20), default="parent-child", nullable=False)
+    marriage_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
