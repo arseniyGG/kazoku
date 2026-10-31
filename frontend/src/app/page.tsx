@@ -955,6 +955,23 @@ export default function Home() {
                     parentLineStyle={parentLineStyle}
                     spouseLineWidth={spouseLineWidth}
                     parentLineWidth={parentLineWidth}
+                    onPhotoChange={async (memberId, file) => {
+                        const formData = new FormData();
+                        formData.append("photo", file);
+                        const response = await fetch(
+                            `${API_BASE}/api/members/${memberId}`,
+                            {
+                                method: "PUT",
+                                body: formData,
+                                credentials: "include",
+                            },
+                        );
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                            throw new Error(data.detail || "Не удалось изменить фотографию.");
+                        }
+                        await fetchAndRender();
+                    }}
                     onSelect={(member, position) => {
                         setInfoMember(null);
                         setRelativeMenuOpen(false);
@@ -1018,6 +1035,7 @@ export default function Home() {
             <Presence
                 show={Boolean(selectedNodeData)}
                 className={presenceStyles.menu}
+                identity={selectedNodeData?.id}
             >
             {selectedNodeData && (
                 <MemberActionMenu

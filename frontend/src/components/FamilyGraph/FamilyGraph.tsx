@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useRef } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import cytoscape, { Core, ElementDefinition } from "cytoscape";
 import { normalizeUrl } from "../../lib/api";
 import {
@@ -42,6 +42,7 @@ type FamilyGraphProps = LineSettings & {
     edgesRaw: RawEdge[];
     isDarkTheme: boolean;
     enabled: boolean;
+    onPhotoChange: (memberId: string, file: File) => Promise<void>;
     onSelect: (member: MemberData, position: GraphPosition) => void;
     onClose: () => void;
 };
@@ -57,6 +58,7 @@ export default function FamilyGraph({
     parentLineStyle,
     spouseLineWidth,
     parentLineWidth,
+    onPhotoChange,
     onSelect,
     onClose,
 }: FamilyGraphProps) {
@@ -68,13 +70,34 @@ export default function FamilyGraph({
     const onSelectRef = useRef(onSelect);
     const onCloseRef = useRef(onClose);
     const isDarkThemeRef = useRef(isDarkTheme);
+    const onPhotoChangeRef = useRef(onPhotoChange);
+    const photoInputRef = useRef<HTMLInputElement | null>(null);
+    const selectedPhotoMemberIdRef = useRef<string | null>(null);
+    const [photoUploadError, setPhotoUploadError] = useState("");
 
     useEffect(() => {
         membersRef.current = members;
         onSelectRef.current = onSelect;
         onCloseRef.current = onClose;
         isDarkThemeRef.current = isDarkTheme;
-    }, [members, onSelect, onClose, isDarkTheme]);
+        onPhotoChangeRef.current = onPhotoChange;
+    }, [members, onSelect, onClose, onPhotoChange, isDarkTheme]);
+
+    const handlePhotoInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        const memberId = selectedPhotoMemberIdRef.current;
+        event.target.value = "";
+        selectedPhotoMemberIdRef.current = null;
+        if (!file || !memberId) return;
+        setPhotoUploadError("");
+        void onPhotoChangeRef.current(memberId, file).catch((error: unknown) => {
+            setPhotoUploadError(
+                error instanceof Error
+                    ? error.message
+                    : "Не удалось изменить фотографию.",
+            );
+        });
+    };
     useEffect(() => {
         if (!enabled) return;
         if (!containerRef.current) return;
@@ -320,6 +343,46 @@ export default function FamilyGraph({
 
             const defs = document.createElementNS(svgNS, "defs");
             g.appendChild(defs);
+            let activeRoute: SVGGElement | null = null;
+            let activeRoutePaths: string[] = [];
+            const beginConnectionRoute = (highlightOnlyOnHover = false) => {
+                activeRoute = document.createElementNS(svgNS, "g");
+                activeRoute.classList.add(styles.relationshipRoute);
+                if (highlightOnlyOnHover) {
+                    activeRoute.classList.add(styles.relationshipRouteHighlight);
+                }
+                activeRoutePaths = [];
+                g.appendChild(activeRoute);
+            };
+            const finishConnectionRoute = (hitPathData?: string) => {
+                if (!activeRoute || activeRoutePaths.length === 0) {
+                    activeRoute = null;
+                    activeRoutePaths = [];
+                    return;
+                }
+                const routeGroup = activeRoute;
+                const hitArea = document.createElementNS(svgNS, "path");
+                hitArea.setAttribute("d", hitPathData ?? activeRoutePaths.join(" "));
+                hitArea.setAttribute("fill", "none");
+                hitArea.setAttribute("stroke", "transparent");
+                hitArea.setAttribute(
+                    "stroke-width",
+                    String(Math.max(parentLineWidth + 12, 16)),
+                );
+                hitArea.setAttribute("stroke-linecap", "round");
+                hitArea.setAttribute("stroke-linejoin", "round");
+                hitArea.style.pointerEvents = "stroke";
+                hitArea.style.cursor = "pointer";
+                hitArea.addEventListener("mouseenter", () => {
+                    routeGroup.classList.add(styles.relationshipRouteHovered);
+                });
+                hitArea.addEventListener("mouseleave", () => {
+                    routeGroup.classList.remove(styles.relationshipRouteHovered);
+                });
+                routeGroup.appendChild(hitArea);
+                activeRoute = null;
+                activeRoutePaths = [];
+            };
             const appendLinePath = (
                 pathData: string,
                 color: string,
@@ -337,23 +400,8 @@ export default function FamilyGraph({
                 path.setAttribute("stroke-linecap", "round");
                 path.setAttribute("stroke-linejoin", "miter");
                 path.classList.add(styles.relationshipPath);
-                g.appendChild(path);
-
-                const hitArea = document.createElementNS(svgNS, "path");
-                hitArea.setAttribute("d", pathData);
-                hitArea.setAttribute("fill", "none");
-                hitArea.setAttribute("stroke", "transparent");
-                hitArea.setAttribute("stroke-width", String(Math.max(width + 12, 16)));
-                hitArea.setAttribute("stroke-linecap", "round");
-                hitArea.style.pointerEvents = "stroke";
-                hitArea.style.cursor = "pointer";
-                hitArea.addEventListener("mouseenter", () => {
-                    path.classList.add(styles.relationshipPathHovered);
-                });
-                hitArea.addEventListener("mouseleave", () => {
-                    path.classList.remove(styles.relationshipPathHovered);
-                });
-                g.appendChild(hitArea);
+                (activeRoute ?? g).appendChild(path);
+                if (activeRoute) activeRoutePaths.push(pathData);
             };
 
             const orthogonalPath = (points: GraphPosition[]) => {
@@ -416,12 +464,14 @@ export default function FamilyGraph({
                     };
                 });
             spouseSegments.forEach((segment) => {
+                beginConnectionRoute();
                 appendLinePath(
                     `M ${segment.start.x} ${segment.start.y} L ${segment.end.x} ${segment.end.y}`,
                     spouseLineColor,
                     spouseLineWidth,
                     spouseLineStyle,
                 );
+                finishConnectionRoute();
             });
 
             const familyConnections = parentGroups.flatMap(([ghostId, edges]) => {
@@ -1090,6 +1140,20 @@ export default function FamilyGraph({
                     parentLineWidth,
                     parentLineStyle,
                 );
+                const parentSpouseSegment =
+                    family.parentIds.length === 2
+                        ? spouseSegments.find((segment) =>
+                            [...segment.memberIds].sort().every(
+                                (memberId, index) =>
+                                    memberId === [...family.parentIds].sort()[index],
+                            ),
+                        )
+                        : undefined;
+                const parentConnectorPoints =
+                    parentSpouseSegment &&
+                    family.parentBottom > parentSpouseSegment.start.y
+                        ? `M ${family.parentX} ${parentSpouseSegment.start.y} L ${family.parentX} ${family.parentBottom}`
+                        : "";
 
                 appendLinePath(
                     `M ${busLeft} ${family.busY} L ${busRight} ${family.busY}`,
@@ -1098,7 +1162,8 @@ export default function FamilyGraph({
                     parentLineStyle,
                 );
 
-                (directBranch ? remainingBranches : branches).forEach((branch) => {
+                const renderedBranches = directBranch ? remainingBranches : branches;
+                renderedBranches.forEach((branch) => {
                     // Дотягиваем линию до самой карточки (branch.childX, child.top)
                     const targetY = branch.top + 16; // 16px — это высота стрелки
                     const branchPoints: GraphPosition[] = [
@@ -1158,6 +1223,101 @@ export default function FamilyGraph({
                     polygon.setAttribute("fill", parentLineColor);
                     g.appendChild(polygon);
                 }
+
+                branches.forEach((branch) => {
+                    beginConnectionRoute(true);
+                    if (parentConnectorPoints) {
+                        appendLinePath(
+                            parentConnectorPoints,
+                            parentLineColor,
+                            parentLineWidth,
+                            parentLineStyle,
+                        );
+                    }
+                    appendLinePath(
+                        orthogonalPath(parentPoints),
+                        parentLineColor,
+                        parentLineWidth,
+                        parentLineStyle,
+                    );
+
+                    if (directBranch?.childId === branch.childId) {
+                        const directPoints = directSegments.flatMap((points, index) =>
+                            index === 0 ? points : points.slice(1),
+                        );
+                        directPoints.push({
+                            x: branch.childX,
+                            y: branch.top + 16,
+                        });
+                        appendLinePath(
+                            orthogonalPath(directPoints),
+                            parentLineColor,
+                            parentLineWidth,
+                            parentLineStyle,
+                        );
+                    } else {
+                        if (Math.abs(family.trunkX - branch.laneX) > 0.1) {
+                            appendLinePath(
+                                `M ${family.trunkX} ${family.busY} L ${branch.laneX} ${family.busY}`,
+                                parentLineColor,
+                                parentLineWidth,
+                                parentLineStyle,
+                            );
+                        }
+                        if (Math.abs(family.trunkX - branch.laneX) > 0.1) {
+                            appendLinePath(
+                                `M ${family.trunkX} ${family.busY} L ${branch.laneX} ${family.busY}`,
+                                parentLineColor,
+                                parentLineWidth,
+                                parentLineStyle,
+                            );
+                        }
+                        const targetY = branch.top + 16;
+                        const branchPoints: GraphPosition[] = [
+                            { x: branch.laneX, y: family.busY },
+                            { x: branch.laneX, y: branch.top },
+                            ...(Math.abs(branch.laneX - branch.childX) > 0.1
+                                ? [
+                                    { x: branch.childX, y: branch.top },
+                                    { x: branch.childX, y: targetY },
+                                ]
+                                : [{ x: branch.childX, y: targetY }]),
+                        ];
+                        appendLinePath(
+                            orthogonalPath(branchPoints),
+                            parentLineColor,
+                            parentLineWidth,
+                            parentLineStyle,
+                        );
+                    }
+
+                    const arrow = document.createElementNS(svgNS, "polygon");
+                    arrow.setAttribute(
+                        "points",
+                        `${branch.childX},${branch.top + 16} ` +
+                        `${branch.childX + 6},${branch.top} ` +
+                        `${branch.childX - 6},${branch.top}`,
+                    );
+                    arrow.setAttribute("fill", parentLineColor);
+                    activeRoute?.appendChild(arrow);
+                    const branchHitPoints: GraphPosition[] =
+                        directBranch?.childId === branch.childId
+                            ? [
+                                { x: branch.childX, y: directBusY },
+                                { x: branch.childX, y: branch.top + 16 },
+                            ]
+                            : [
+                                { x: branch.laneX, y: family.busY },
+                                { x: branch.laneX, y: branch.top },
+                                ...(Math.abs(branch.laneX - branch.childX) > 0.1
+                                    ? [
+                                        { x: branch.childX, y: branch.top },
+                                        { x: branch.childX, y: branch.top + 16 },
+                                    ]
+                                    : [{ x: branch.childX, y: branch.top + 16 }]),
+                            ];
+                    finishConnectionRoute(orthogonalPath(branchHitPoints));
+                });
             });
             membersLocal.forEach((member) => {
                 const node = cy.getElementById(member.id);
@@ -1204,6 +1364,26 @@ export default function FamilyGraph({
                 image.setAttribute("clip-path", `url(#${clipId})`);
                 image.setAttribute("href", normalizeUrl(member.photo_url) ?? DEFAULT_AVATAR);
                 g.appendChild(image);
+
+                const photoPicker = document.createElementNS(svgNS, "rect");
+                photoPicker.setAttribute("x", String(left + 10));
+                photoPicker.setAttribute("y", String(top + 20));
+                photoPicker.setAttribute("width", "52");
+                photoPicker.setAttribute("height", "52");
+                photoPicker.setAttribute("rx", "8");
+                photoPicker.setAttribute("fill", "transparent");
+                photoPicker.style.pointerEvents = "all";
+                photoPicker.style.cursor = "pointer";
+                photoPicker.addEventListener("click", (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    selectedPhotoMemberIdRef.current = member.id;
+                    photoInputRef.current?.click();
+                });
+                const photoPickerTitle = document.createElementNS(svgNS, "title");
+                photoPickerTitle.textContent = "Нажмите, чтобы изменить фотографию";
+                photoPicker.appendChild(photoPickerTitle);
+                g.appendChild(photoPicker);
 
                 const name = document.createElementNS(svgNS, "text");
                 name.setAttribute("x", String(left + 72));
@@ -1320,6 +1500,26 @@ export default function FamilyGraph({
 
     return (
         <>
+            <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                aria-label="Выбрать новое фото родственника"
+                className={styles.photoInput}
+                onChange={handlePhotoInputChange}
+            />
+            {photoUploadError && (
+                <div className={styles.photoUploadError} role="alert">
+                    {photoUploadError}
+                    <button
+                        type="button"
+                        aria-label="Закрыть сообщение"
+                        onClick={() => setPhotoUploadError("")}
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
             <div
                 ref={containerRef}
                 className={styles.graph}
